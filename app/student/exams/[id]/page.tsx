@@ -1,0 +1,262 @@
+'use client';
+// app/student/exams/[id]/page.tsx  (the waiting room) 
+
+import { useCallback, useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import CameraConsent from '@/components/CameraConsent';
+import IdentityPhoto from '@/components/IdentityPhoto';
+
+type State = {
+  now: string;
+  exam: {
+    id: string; title: string; description: string | null; course: { code: string; name: string };
+    isPractice: boolean; modeLabel: string; durationMinutes: number; phoneAllowed: boolean;
+    allowLateEntry: boolean; reconnectCode: boolean; rulesOn: string[];
+    camera: boolean; microphone: boolean; snapshots: boolean; identityPhotos: boolean;
+  };
+  times: { readyOpens: string; start: string; codeCloses: string; deadline: string; end: string } | null;
+  attempt: {
+    status: 'ready' | 'late_waiting' | 'in_progress' | 'submitted' | 'banned';
+    joinedReadyAt: string | null; startedAt: string | null; banReason: string | null;
+    triesLeft: number; onTime: boolean;
+  } | null;
+  idPhotos: { join: boolean; entry: boolean };
+  sameBrowser: boolean;
+  lateAllowed: boolean;
+  practiceCode: string | null;
+};
+
+function clock(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h} h ${mm}:${ss}` : `${mm}:${ss}`;
+}
+const hhmm = (d: string) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+export default function ReadyRoom() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const [s, setS] = useState<State | null>(null);
+  const [error, setError] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [tick, setTick] = useState(Date.now());
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [needReconnect, setNeedReconnect] = useState(false);
+  const [mediaOk, setMediaOk] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/student/exams/${id}`);
+      if (res.status === 401 || res.status === 403) { router.push('/login'); return; }
+      const d = await res.json();
+      if (!res.ok) { setError(d.error ?? 'Could not load the exam'); return; }
+      setOffset(new Date(d.now).getTime() - Date.now());
+      setS(d);
+    } catch {
+      setError('Connection problem, retrying…');
+    }
+  }, [id, router]);
+
+  useEffect(() => {
+    load();
+    const poll = setInterval(load, 15000);
+    const clockTimer = setInterval(() => setTick(Date.now()), 1000);
+    return () => { clearInterval(poll); clearInterval(clockTimer); };
+  }, [load]);
+
+  async function send(action: string, extra: object = {}) {
+    setError('');
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/student/exams/${id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...extra }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error ?? 'Something went wrong');
+        if (action === 'resume' && res.status === 403) setNeedReconnect(true);
+        load();
+        return false;
+      }
+      return true;
+    } catch {
+      setError('Could not reach the server');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function enter(e: React.FormEvent) {
+    e.preventDefault();
+    if (await send('enter', { code, consent: mediaOk })) router.push(`/student/exams/${id}/take`);
+    else setCode('');
+  }
+  async function resume() { if (await send('resume')) router.push(`/student/exams/${id}/take`); }
+  async function restart() {
+    if (!confirm('Start the practice exam again from the beginning?')) return;
+    if (await send('practice_restart')) { setCode(''); setNeedReconnect(false); load(); }
+  }
+
+  if (!s) {
+    return <main className="mx-auto max-w-2xl p-6"><p className={error ? 'text-red-500' : 'opacity-70'}>{error || 'Loading…'}</p></main>;
+  }
+
+  const now = tick + offset;
+  const t = s.times;
+  const at = (d: string) => new Date(d).getTime();
+  const a = s.attempt;
+  const ended = t ? now >= at(t.deadline) : false;
+  const needsMedia = s.exam.camera || s.exam.microphone;
+  const practice = s.exam.isPractice;
+
+  const codeBox = (label: string) => (
+    <form onSubmit={enter} className="mt-4 space-y-2">
+      <label className="block text-sm">{label}</label>
+      <div className="flex gap-2">
+        <input className="auth-input text-center font-mono text-2xl tracking-widest" inputMode="numeric"
+          autoComplete="one-time-code" maxLength={6} placeholder="••••••" value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus />
+        <button className="auth-button px-6" disabled={busy || code.length !== 6 || (needsMedia && !mediaOk)}>Enter</button>
+      </div>
+      {needsMedia && !mediaOk && <p className="text-xs text-amber-500">Test your camera and tick &quot;I agree&quot; below first.</p>}
+      {a && a.triesLeft < 5 && <p className="text-xs text-amber-500">{a.triesLeft} tries left</p>}
+    </form>
+  );
+
+  let body: React.ReactNode;
+
+  if (!t) {
+    body = <p>Your teacher has not set a start time yet.</p>;
+  } else if (a?.status === 'banned') {
+    body = <p className="text-red-500">You have been removed from this exam{a.banReason ? `: ${a.banReason}` : ''}. Please talk to your teacher.</p>;
+  } else if (a?.status === 'submitted') {
+    body = practice ? (
+      <>
+        <p>You finished the practice exam.</p>
+        <Link href={`/student/exams/${id}/result`} className="auth-button mt-4 inline-block px-6 py-2">See your result</Link>
+      </>
+    ) : <p>You have submitted this exam. Well done!</p>;
+  } else if (ended) {
+    body = <p>This exam has ended.</p>;
+  } else if (a?.status === 'in_progress') {
+    body = (
+      <>
+        <p>You are in this exam. Time left: <b>{clock(at(t.deadline) - now)}</b></p>
+        {needReconnect
+          ? codeBox('You opened the exam in a different browser. Enter the reconnect code from your teacher:')
+          : <button onClick={resume} disabled={busy} className="auth-button mt-4 px-6">
+              {s.sameBrowser ? 'Continue the exam' : 'Continue here'}
+            </button>}
+      </>
+    );
+  } else if (a && s.exam.identityPhotos && !s.idPhotos.join) {
+    // step right after joining: identity photo 1
+    body = <IdentityPhoto examId={id} step="join" onDone={load} />;
+  } else if (now < at(t.readyOpens)) {
+    body = <p>The waiting room opens at <b>{hhmm(t.readyOpens)}</b>, in {clock(at(t.readyOpens) - now)}. The exam starts at {hhmm(t.start)}.</p>;
+  } else if (now < at(t.start)) {
+    body = a?.status === 'ready' ? (
+      <>
+        <p className="text-green-500">✔ You are in the waiting room.</p>
+        <p className="mt-2 text-4xl font-bold">{clock(at(t.start) - now)}</p>
+        <p className="text-sm opacity-70">until the start. Keep this page open. When the exam starts, your teacher will give you a 6-digit exam code.</p>
+        {practice && (
+          <button onClick={async () => { if (await send('practice_start')) load(); }} disabled={busy}
+            className="mt-4 rounded border px-4 py-1 text-sm">
+            Skip waiting (practice only)
+          </button>
+        )}
+      </>
+    ) : (
+      <>
+        <p>The exam starts at <b>{hhmm(t.start)}</b> ({clock(at(t.start) - now)}).</p>
+        <p className="mt-1 text-sm opacity-70">Join now. Only students in the waiting room before the start can use the exam code.</p>
+        <button onClick={async () => { if (await send('join')) load(); }} disabled={busy || (needsMedia && !mediaOk)}
+          className="auth-button mt-4 px-6">
+          Join waiting room
+        </button>
+        {needsMedia && !mediaOk && <p className="mt-2 text-xs text-amber-500">Test your camera and tick &quot;I agree&quot; below first.</p>}
+      </>
+    );
+  } else if (a?.status === 'ready' && a.onTime && now < at(t.codeCloses)) {
+    body = (
+      <>
+        <p className="font-semibold">The exam has started.</p>
+        <p className="text-sm opacity-70">The exam code works for {clock(at(t.codeCloses) - now)} more.</p>
+        {practice && s.practiceCode && (
+          <div className="mx-auto mt-4 max-w-xs rounded-lg border-2 border-dashed p-3">
+            <p className="text-xs opacity-70">Practice: in a real exam your teacher shares this code (LINE, email, whiteboard…)</p>
+            <p className="font-mono text-3xl font-bold tracking-widest">{s.practiceCode}</p>
+          </div>
+        )}
+        {codeBox('Exam code from your teacher:')}
+      </>
+    );
+  } else if (a?.status === 'late_waiting') {
+    body = (
+      <>
+        {s.lateAllowed
+          ? <p className="text-green-500">Your teacher has allowed you in. Ask them for your personal code.</p>
+          : <p>Waiting for your teacher to let you in… You will need a personal code from them.</p>}
+        <p className="mt-1 text-sm opacity-70">There is no extra time: the exam still ends at {hhmm(t.deadline)}.</p>
+        {codeBox('Your personal late code:')}
+      </>
+    );
+  } else {
+    body = s.exam.allowLateEntry ? (
+      <>
+        <p>You are late. The exam started at {hhmm(t.start)} and ends at {hhmm(t.deadline)}. There is no extra time.</p>
+        <button onClick={async () => { if (await send('request_late')) load(); }} disabled={busy} className="auth-button mt-4 px-6">
+          Ask to enter
+        </button>
+      </>
+    ) : (
+      <p>The exam has started and late entry is not allowed for this exam. Please contact your teacher.</p>
+    );
+  }
+
+  const showConsent = needsMedia && t && !ended &&
+    (!a || a.status === 'ready' || a.status === 'late_waiting' || (a.status === 'in_progress' && needReconnect));
+
+  return (
+    <main className="mx-auto max-w-2xl p-6">
+      <Link href="/student/dashboard" className="text-sm underline opacity-70">← My exams</Link>
+
+      {practice && (
+        <p className="mt-3 rounded border border-blue-500 p-2 text-sm text-blue-500">
+          Practice exam: the same steps as a real exam. Nothing counts, and you can start again any time.
+        </p>
+      )}
+      <p className="mt-3 text-xs opacity-70">{s.exam.course.code} – {s.exam.course.name}</p>
+      <h1 className="text-2xl font-bold">{s.exam.title}</h1>
+      <p className="text-sm opacity-70">
+        {t ? `${hhmm(t.start)} → ${hhmm(t.deadline)}` : 'Time not set'} · {s.exam.durationMinutes} min
+      </p>
+
+      <section className="my-6 rounded-lg border p-6 text-center">
+        {body}
+        {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
+        {practice && (a?.status === 'submitted' || ended || (a && a.status !== 'in_progress')) && (
+          <button onClick={restart} disabled={busy} className="mt-4 block w-full text-xs underline opacity-70">Start the practice again</button>
+        )}
+      </section>
+
+      {showConsent && (
+        <CameraConsent camera={s.exam.camera} microphone={s.exam.microphone} snapshots={s.exam.snapshots} onReady={setMediaOk} />
+      )}
+
+      <section className="mt-6 rounded-lg border p-4 text-sm">
+        <p><b>{s.exam.modeLabel}</b> · {s.exam.phoneAllowed ? 'Phone or computer' : 'Computer only (no phone)'}</p>
+        <p className="mt-1 opacity-80">{s.exam.rulesOn.length > 0 ? s.exam.rulesOn.join(' · ') : 'No special rules'}</p>
+        {s.exam.description && <p className="mt-3 whitespace-pre-wrap">{s.exam.description}</p>}
+      </section>
+    </main>
+  );
+}

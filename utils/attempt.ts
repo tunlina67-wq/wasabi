@@ -1,0 +1,77 @@
+import crypto from 'crypto';
+import type { NextRequest } from 'next/server';
+import { RULE_GROUPS, type Rules } from '@/utils/examRules';
+
+export const READY_ROOM_MIN = 30; // ready room opens this long before the start
+export const EXAM_CODE_MIN = 10;  // the shared exam code works this long after the start
+export const LATE_CODE_MIN = 15;  // a personal late / reconnect code expires after this
+export const MAX_CODE_FAILS = 5;  // wrong codes before the student must ask the teacher
+
+const MIN = 60000;
+
+type Timed = { start_time: Date | string | null; end_time: Date | string | null; duration_minutes: number };
+
+// All the important moments of an exam. null = no start time set.
+export function examTimes(e: Timed) {
+  if (!e.start_time) return null;
+  const start = new Date(e.start_time);
+  const byDuration = new Date(start.getTime() + Number(e.duration_minutes) * MIN);
+  const end = e.end_time ? new Date(e.end_time) : byDuration;
+  return {
+    readyOpens: new Date(start.getTime() - READY_ROOM_MIN * MIN),
+    start,
+    codeCloses: new Date(Math.min(start.getTime() + EXAM_CODE_MIN * MIN, end.getTime())),
+    // Everyone stops here, late or not: late students get no extra time.
+    deadline: byDuration < end ? byDuration : end,
+    end,
+  };
+}
+
+export const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+export const newToken = () => crypto.randomBytes(32).toString('hex');
+export const hashToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
+export const sessionCookie = (examId: string) => `exam_${examId}`;
+
+// Simple phone check from the browser's user-agent. A student can fake this
+// ("desktop site" mode), so it stops honest mistakes, not determined cheaters.
+export function looksLikePhone(req: NextRequest) {
+  return /Mobi|Android|iPhone|iPod|iPad/i.test(req.headers.get('user-agent') ?? '');
+}
+
+// Labels of the rules that are switched on (phone is shown separately)
+export function rulesSummary(rules: Rules) {
+  return RULE_GROUPS.flatMap((g) => g.rules)
+    .filter((r) => r.key !== 'allowPhone' && Boolean((rules as any)[r.key]))
+    .map((r) => r.label);
+}
+
+// Add one line to a student's timeline
+export async function logEvent(
+  conn: any, attemptId: string, type: string,
+  level: 'note' | 'warning' | 'serious' = 'note', details?: Record<string, unknown>,
+) {
+  await conn.execute(
+    'INSERT INTO exam_events (attempt_id, type, level, details) VALUES (?, ?, ?, ?)',
+    [attemptId, type, level, details ? JSON.stringify(details) : null]);
+}
+
+// The shared exam code. It is created the first time anyone asks for it at or after
+// the start time (the teacher's live page, or a student entering), so no timer job is needed.
+export async function getExamCode(conn: any, exam: { id: string } & Timed, now = new Date(), studentId: string | null = null) {
+  const t = examTimes(exam);
+  if (!t || now < t.start) return null;
+  const find = async () => {
+    const [r]: any = await conn.execute(
+      `SELECT code, expires_at FROM entry_codes WHERE exam_id = ? AND kind = 'exam' AND student_id <=> ? ORDER BY id LIMIT 1`,
+      [exam.id, studentId]);
+    return r[0] ?? null;
+  };
+  let row = await find();
+  if (!row) {
+    await conn.execute(
+      `INSERT INTO entry_codes (exam_id, student_id, kind, code, expires_at) VALUES (?, ?, 'exam', ?, ?)`,
+      [exam.id, studentId, newCode(), t.codeCloses]);
+    row = await find();
+  }
+  return { code: String(row.code), expiresAt: new Date(row.expires_at) };
+}
