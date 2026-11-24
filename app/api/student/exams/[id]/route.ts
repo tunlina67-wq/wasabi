@@ -4,11 +4,15 @@
 //   POST { action: 'request_late' }    → after the start: ask the teacher to let me in
 //   POST { action: 'enter', code }     → enter with the exam code or a personal late/reconnect code
 //   POST { action: 'resume' }          → already in the exam: continue
+//   POST { action: 'start' }           → Light test only: no waiting room and no code, start any time between start and end
+//   POST { action: 'master_enter' }    → MASTER TOKEN: a test student of the master-key admin enters right away
+//                                        (no waiting room, no code, no waiting for the start time). Testing only.
 //   POST { action: 'practice_start' }  → practice only: end the waiting time now
 //   POST { action: 'practice_restart' }→ practice only: delete my practice attempt and start again
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
+import { planState } from '@/utils/plans';
 import { getUserFromRequest } from '@/utils/auth';
 import { MODE_LABEL, isMode, resolveRules } from '@/utils/examRules';
 import {
@@ -17,6 +21,7 @@ import {
 } from '@/utils/attempt';
 import { applyPractice } from '@/utils/practice';
 
+import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
@@ -28,7 +33,8 @@ async function loadExam(conn: any, examId: string, studentId: string) {
        FROM exams e
        LEFT JOIN courses c          ON c.id = e.course_id
        LEFT JOIN course_students cs ON cs.course_id = e.course_id AND cs.student_id = ?
-      WHERE e.id = ? AND e.status = 'published' AND (e.is_practice = TRUE OR cs.student_id IS NOT NULL)`,
+      WHERE e.id = ? AND e.status = 'published'
+        AND (e.is_practice = TRUE OR (cs.student_id IS NOT NULL AND ${EXAM_AUDIENCE_SQL}))`,
     [studentId, examId]);
   if (r.length === 0) return null;
   const mode = isMode(r[0].mode) ? r[0].mode : 'light';
@@ -42,6 +48,14 @@ async function loadAttempt(conn: any, examId: string, studentId: string) {
   const [r]: any = await conn.execute(
     'SELECT * FROM exam_attempts WHERE exam_id = ? AND student_id = ?', [examId, studentId]);
   return r[0] ?? null;
+}
+
+// a test student whose owner is the master-key admin (the owner's own testing): may use the master token
+async function hasMasterToken(conn: any, studentId: string) {
+  const [r]: any = await conn.execute(
+    `SELECT 1 FROM users s JOIN users a ON a.id = s.sandbox_owner_id
+      WHERE s.id = ? AND s.role = 'student' AND a.role = 'admin' AND a.status = 'active' AND a.master_key = 1`, [studentId]);
+  return r.length > 0;
 }
 
 async function idPhotos(conn: any, attemptId: string) {
@@ -116,6 +130,12 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         microphone: Boolean(r.voiceDetection),
         snapshots: Boolean(r.cameraSnapshots || r.screenSnapshots),
         identityPhotos: Boolean(r.identityPhotos),
+        honestyPledge: Boolean(r.honestyPledge),
+        // a Light test has no waiting room and no exam code: students start it themselves once it has started
+        light: exam.mode === 'light' && !exam.is_practice,
+        forwardOnly: Boolean(r.forwardOnly),
+        minMinutesBeforeSubmit: Number(r.minMinutesBeforeSubmit ?? 0),
+        codeMinutes: Number(r.codeMinutes ?? 10),
       },
       times: t,
       attempt: attempt && {
@@ -129,6 +149,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       idPhotos: attempt ? await idPhotos(conn, attempt.id) : { join: false, entry: false },
       sameBrowser,
       lateAllowed,
+      masterToken: await hasMasterToken(conn, user.id), // the owner's test student: may enter at once
       practiceCode,
     });
   } finally {
@@ -166,13 +187,57 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
     if (!t) return bad('This exam has no start time yet', 409);
     if (now >= t.deadline) return bad('This exam has ended', 409);
+
+    // a school exam needs the school's plan (or its grace period) to START; a student already inside can always finish
+    if (!exam.is_practice && attempt?.status !== 'in_progress') {
+      const [oc]: any = await conn.execute(
+        `SELECT c.org_id FROM exams e JOIN courses c ON c.id = e.course_id WHERE e.id = ?`, [id]);
+      if (oc[0]?.org_id) {
+        const ps = await planState(conn, 'org', oc[0].org_id);
+        if (ps.state === 'ended' || ps.state === 'none') return bad("Your school's WASABI plan has ended. Please contact your school.", 403);
+      }
+    }
     if (attempt?.status === 'banned')
       return bad(`You have been removed from this exam${attempt.ban_reason ? `: ${attempt.ban_reason}` : ''}`, 403);
     if (attempt?.status === 'submitted') return bad('You have already submitted this exam', 409);
 
+    // ---- MASTER TOKEN: the owner's test student enters now (testing the real exam without waiting or a code) ----
+    if (body.action === 'master_enter') {
+      if (!(await hasMasterToken(conn, user.id))) return bad('Not allowed', 403);
+      if (attempt?.status === 'in_progress') return NextResponse.json({ ok: true });
+      let attemptId = attempt?.id;
+      if (!attemptId) {
+        attemptId = crypto.randomUUID();
+        await conn.execute(
+          `INSERT INTO exam_attempts (id, exam_id, student_id, status, joined_ready_at, last_seen_at) VALUES (?, ?, ?, 'ready', ?, ?)`,
+          [attemptId, id, user.id, now, now]);
+      }
+      await logEvent(conn, attemptId, 'master_token', 'note', { before_start_min: Math.max(0, Math.round((t.start.getTime() - now.getTime()) / 60000)) });
+      await logEvent(conn, attemptId, 'entered', 'note', { via: 'master_token' });
+      return startSession(conn, attemptId, id, now, { ok: true });
+    }
+
     if (!exam.rules.allowPhone && looksLikePhone(req)) {
       if (attempt) await logEvent(conn, attempt.id, 'phone_blocked', 'note');
       return bad('This exam must be taken on a computer, not a phone', 403);
+    }
+
+    // ---- Light test: start directly (no waiting room, no code) ----
+    if (body.action === 'start') {
+      if (exam.mode !== 'light' || exam.is_practice) return bad('This exam starts from the waiting room with the exam code', 409);
+      if (now < t.start) return bad('The exam has not started yet', 409);
+      if (attempt?.status === 'in_progress') return NextResponse.json({ ok: true });
+      if (exam.rules.honestyPledge && body.pledge !== true) return bad('Tick the honesty statement first');
+      let attemptId = attempt?.id;
+      if (!attemptId) {
+        attemptId = crypto.randomUUID();
+        await conn.execute(
+          `INSERT INTO exam_attempts (id, exam_id, student_id, status, joined_ready_at, last_seen_at) VALUES (?, ?, ?, 'ready', ?, ?)`,
+          [attemptId, id, user.id, now, now]);
+      }
+      if (exam.rules.honestyPledge) await logEvent(conn, attemptId, 'honesty_pledge', 'note');
+      await logEvent(conn, attemptId, 'entered', 'note', { via: 'light_start' });
+      return startSession(conn, attemptId, id, now, { ok: true });
     }
 
     // ---- join the waiting room ----
@@ -233,6 +298,9 @@ export async function POST(req: NextRequest, { params }: Ctx) {
         return bad('Please test your camera and agree to the monitoring first');
       if (exam.rules.identityPhotos && !(await idPhotos(conn, attempt.id)).join)
         return bad('Take your identity photo first');
+      // honesty statement: needed to start (not to reconnect)
+      const pledge = exam.rules.honestyPledge && attempt.status !== 'in_progress';
+      if (pledge && body.pledge !== true) return bad('Tick the honesty statement first');
 
       let via: string | null = null;
 
@@ -261,6 +329,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
         return bad(left > 0 ? `Wrong or expired code. ${left} tries left.` : 'Too many wrong codes. Please ask your teacher for help.');
       }
 
+      if (pledge) await logEvent(conn, attempt.id, 'honesty_pledge', 'note');
       await logEvent(conn, attempt.id, attempt.status === 'in_progress' ? 'reconnected' : 'entered', 'note', { via });
       if (needsConsent) await logEvent(conn, attempt.id, 'consent_given', 'note',
         { camera: Boolean(exam.rules.requireCamera), microphone: Boolean(exam.rules.voiceDetection) });

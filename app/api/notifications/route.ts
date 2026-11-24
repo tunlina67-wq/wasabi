@@ -1,8 +1,47 @@
+// app/api/notifications/route.ts — the bell in the top bar
+//   GET   → my newest notifications, and (students) the exams ahead for the countdowns; also sends due reminders
+//   PATCH { ids? } → mark mine read (all when no ids)
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
+import { EXAM_AUDIENCE_SQL } from '@/utils/access';
+import { sendExamReminders } from '@/utils/examReminders';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+export async function GET(req: NextRequest) {
+  const user = getUserFromRequest(req);
+  if (!user) return bad('Not logged in', 401);
+  const conn = await getConnection();
+  try {
+    let ahead: any[] = [];
+    if (user.role === 'student') {
+      await sendExamReminders(conn, user.id).catch(() => {}); // 24 h and 1 h before (web + email, once each)
+      const [rows]: any = await conn.execute(
+        `SELECT e.id, e.title, e.start_time, e.end_time, e.duration_minutes, e.mode, c.code,
+                (SELECT o.name FROM organizations o WHERE o.id = c.org_id) AS school,
+                (SELECT a.status FROM exam_attempts a WHERE a.exam_id = e.id AND a.student_id = cs.student_id) AS my_status
+           FROM course_students cs JOIN exams e ON e.course_id = cs.course_id JOIN courses c ON c.id = e.course_id
+          WHERE cs.student_id = ? AND e.status = 'published' AND e.is_practice = 0 AND e.start_time IS NOT NULL
+            AND COALESCE(e.end_time, DATE_ADD(e.start_time, INTERVAL e.duration_minutes MINUTE)) > ?
+            AND ${EXAM_AUDIENCE_SQL}
+          ORDER BY e.start_time LIMIT 20`, [user.id, new Date()]);
+      ahead = rows.filter((r: any) => r.my_status !== 'submitted' && r.my_status !== 'banned').map((r: any) => ({
+        id: r.id, title: r.title, code: r.code, school: r.school, startTime: r.start_time, endTime: r.end_time,
+        durationMinutes: Number(r.duration_minutes), light: r.mode === 'light',
+      }));
+    }
+    const [notes]: any = await conn.execute(
+      `SELECT n.id, n.type, n.title, n.body, n.link, n.read_at, n.created_at
+         FROM notifications n LEFT JOIN exams e ON e.id = n.exam_id
+        WHERE n.user_id = ? AND (n.exam_id IS NULL OR e.status <> 'draft')
+        ORDER BY n.created_at DESC, n.id DESC LIMIT 40`, [user.id]);
+    return NextResponse.json({ notifications: notes, ahead, unread: notes.filter((n: any) => !n.read_at).length },
+      { headers: { 'Cache-Control': 'no-store' } });
+  } finally {
+    await conn.end();
+  }
+}
 
 export async function PATCH(req: NextRequest) {
   const user = getUserFromRequest(req);

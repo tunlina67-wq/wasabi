@@ -4,46 +4,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
-import { isMode, resolveRules } from '@/utils/examRules';
+import { isMode, isQuietMode, resolveRules } from '@/utils/examRules';
 import { hashToken, logEvent, sessionCookie } from '@/utils/attempt';
+import { judgeEvent } from '@/utils/eventRules';
 
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const MAX_BATCH = 30;
 
-// Which switch must be on to record it, and when it counts as a warning.
-// Anything not listed here is ignored, so a student can't invent event types.
-const KNOWN: Record<string, { rule: string; warn?: true; warnRule?: string; serious?: true; message?: string }> = {
-  tab_hidden:          { rule: 'trackFocus', warnRule: 'warnOnFocusLoss', message: 'You left the exam tab.' },
-  focus_lost:          { rule: 'trackFocus', warnRule: 'warnOnFocusLoss', message: 'The exam window lost focus.' },
-  returned:            { rule: 'trackFocus' },
-  print_screen:        { rule: 'trackFocus' },
-  fullscreen_exit:     { rule: 'requireFullscreen', warn: true, message: 'You left fullscreen.' },
-  copy:                { rule: 'detectPaste' },
-  cut:                 { rule: 'detectPaste' },
-  paste:               { rule: 'detectPaste' },
-  copy_blocked:        { rule: 'blockCopyPaste' },
-  cut_blocked:         { rule: 'blockCopyPaste' },
-  paste_blocked:       { rule: 'blockCopyPaste' },
-  right_click_blocked: { rule: 'blockCopyPaste' },
-  camera_off:          { rule: 'requireCamera', warn: true, message: 'Your camera is off.' },
-  camera_on:           { rule: 'requireCamera' },
-  camera_denied:       { rule: 'requireCamera' },
-  mic_off:             { rule: 'voiceDetection', warn: true, message: 'Your microphone is off.' },
-  no_face:              { rule: 'faceDetection', warn: true, message: 'Your face is not visible to the camera.' },
-  face_back:            { rule: 'faceDetection' },
-  multiple_faces:       { rule: 'faceDetection', serious: true, message: 'More than one person is visible to the camera.' },
-  phone_seen:           { rule: 'phoneDetection', warn: true, message: 'A phone is visible to the camera.' },
-  camera_covered:       { rule: 'requireCamera', warn: true, message: 'Your camera looks covered or too dark.' },
-  camera_uncovered:     { rule: 'requireCamera' },
-  detector_unavailable: { rule: 'requireCamera' },
-  voice_detected:       { rule: 'voiceDetection', warn: true, message: 'Talking was detected by your microphone.' },
-  voice_stopped:        { rule: 'voiceDetection' },
-  screen_share_started: { rule: 'screenSnapshots' },
-  screen_share_stopped: { rule: 'screenSnapshots', warn: true, message: 'You stopped sharing your screen.' },
-  screen_share_wrong:   { rule: 'screenSnapshots' },
-  multiple_screens:     { rule: 'screenSnapshots' },
-};
+// What each event is worth: see utils/eventRules.ts (shared with the teacher's test run).
 
 // keep only small, harmless details
 function cleanDetails(raw: unknown) {
@@ -79,6 +48,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
     const rules: Record<string, any> = resolveRules(isMode(attempt.mode) ? attempt.mode : 'light', attempt.rules);
     const limit = Number(rules.warningsBeforeSerious ?? 3);
+    const quiet = isQuietMode(attempt.mode); // Light test: recorded, never shown to the student
 
     const [[{ n }]]: any = await conn.execute(
       `SELECT COUNT(*) AS n FROM exam_events WHERE attempt_id = ? AND level IN ('warning', 'serious')
@@ -86,27 +56,26 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     let warnings = Number(n);
     const messages: string[] = [];
     const recorded: string[] = [];
+    let anySerious = false;   // something in this batch was stored as serious: the student is told so
 
     for (const ev of events) {
-      const spec = KNOWN[String(ev?.type)];
-      if (!spec || !rules[spec.rule]) continue; // unknown, or that check is switched off for this exam
-
-      const isWarning = spec.warn || (spec.warnRule ? Boolean(rules[spec.warnRule]) : false);
-      let level: 'note' | 'warning' | 'serious' = 'note';
-      if (isWarning) {
+      // unknown, or that check is switched off for this exam → not recorded
+      const j = judgeEvent(String(ev?.type), rules, warnings, quiet);
+      if (!j) continue;
+      const { level, counts } = j;
+      if (counts) {
         warnings++;
-        level = warnings > limit ? 'serious' : 'warning'; // past the limit, every new one is serious
-        if (spec.message) messages.push(spec.message);
-        if (spec.serious) { level = 'serious'; if (spec.message) messages.push(spec.message); }
+        if (level === 'serious') anySerious = true;
+        if (j.message && !quiet) messages.push(j.message);
       }
       await logEvent(conn, attempt.id, ev.type, level, cleanDetails(ev.details));
       recorded.push(ev.type);
-      if (isWarning && warnings === limit) {
+      if (counts && !quiet && warnings === limit) {
         await logEvent(conn, attempt.id, 'warnings_limit', 'serious', { warnings, limit });
       }
     }
 
-        // Full serious: leaving fullscreen pauses the exam until the teacher approves
+    // Full serious: leaving fullscreen pauses the exam until the teacher approves
     let locked = false;
     if (rules.lockOnFullscreenExit && recorded.includes('fullscreen_exit')) {
       const [open]: any = await conn.execute(
@@ -117,7 +86,9 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       }
       locked = true;
     }
-    return NextResponse.json({ warnings, limit, messages, recorded, locked });
+    return NextResponse.json(quiet
+      ? { warnings: 0, limit: null, messages: [], recorded, locked, serious: false }
+      : { warnings, limit, messages, recorded, locked, serious: anySerious });
   } finally {
     await conn.end();
   }

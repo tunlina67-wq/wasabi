@@ -7,6 +7,7 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { resolveRules } from '@/utils/examRules';
 
+import { isStaff } from '@/utils/access';
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 type Q = { type: 'mcq' | 'fill_blank' | 'paragraph'; text: string; points: number; options?: [string, boolean][]; accepted?: string[] };
@@ -26,7 +27,7 @@ const QUESTIONS: Q[] = [
 export async function POST(req: NextRequest) {
   const user = getUserFromRequest(req);
   if (!user) return bad('Not logged in', 401);
-  if (user.role !== 'teacher') return bad('Teachers only', 403);
+  if (!isStaff(user)) return bad('Teachers only', 403);
 
   const conn = await getConnection();
   try {
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
         `INSERT INTO exams (id, teacher_id, course_id, title, description, duration_minutes, status, mode, rules,
                             set_count, shuffle_questions, shuffle_options, is_practice)
          VALUES (?, ?, NULL, ?, ?, 15, 'published', 'full', ?, 1, TRUE, TRUE, TRUE)`,
-        [examId, user.id, 'Practice exam – try the whole system',
+        [examId, user.id, 'Serious exam (Closed Assessment)',
          'A practice run of a serious exam. Nothing here counts. Use it to check your camera, microphone and screen sharing, and to see how the system notices and records things.',
          JSON.stringify(rules)]);
 

@@ -9,7 +9,15 @@ export const MAX_CODE_FAILS = 5;  // wrong codes before the student must ask the
 
 const MIN = 60000;
 
-type Timed = { start_time: Date | string | null; end_time: Date | string | null; duration_minutes: number };
+type Timed = { start_time: Date | string | null; end_time: Date | string | null; duration_minutes: number; rules?: unknown };
+
+// the exam's own code window (rules.codeMinutes), or the default
+function codeMinutesOf(rules: unknown): number {
+  let r: any = rules;
+  if (typeof r === 'string') { try { r = JSON.parse(r); } catch { r = null; } }
+  const n = Number(r?.codeMinutes);
+  return Number.isInteger(n) && n >= 1 && n <= 60 ? n : EXAM_CODE_MIN;
+}
 
 // All the important moments of an exam. null = no start time set.
 export function examTimes(e: Timed) {
@@ -20,7 +28,7 @@ export function examTimes(e: Timed) {
   return {
     readyOpens: new Date(start.getTime() - READY_ROOM_MIN * MIN),
     start,
-    codeCloses: new Date(Math.min(start.getTime() + EXAM_CODE_MIN * MIN, end.getTime())),
+    codeCloses: new Date(Math.min(start.getTime() + codeMinutesOf(e.rules) * MIN, end.getTime())),
     // Everyone stops here, late or not: late students get no extra time.
     deadline: byDuration < end ? byDuration : end,
     end,

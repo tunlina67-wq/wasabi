@@ -5,6 +5,8 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { resolveRules, RULE_GROUPS, MODE_LABEL, isMode } from '@/utils/examRules';
 
+import { EXAM_AUDIENCE_SQL } from '@/utils/access';
+import { sendExamReminders } from '@/utils/examReminders';
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function GET(req: NextRequest) {
@@ -14,14 +16,19 @@ export async function GET(req: NextRequest) {
 
   const conn = await getConnection();
   try {
+    // reminders for my exams starting a day and 1 hour before (once each; also by email)
+    await sendExamReminders(conn, user.id).catch(() => {});
+
     // Published and closed exams of every course the student is in. Drafts stay hidden.
     const [exams]: any = await conn.execute(
       `SELECT e.id, e.title, e.description, e.duration_minutes, e.start_time, e.end_time,
-              e.status, e.mode, e.rules, c.code AS course_code, c.name AS course_name
+              e.status, e.mode, e.rules, c.code AS course_code, c.name AS course_name, c.id AS course_id, c.org_id,
+              (SELECT o.name FROM organizations o WHERE o.id = c.org_id) AS school_name,
+              (SELECT a.status FROM exam_attempts a WHERE a.exam_id = e.id AND a.student_id = cs.student_id) AS my_status
          FROM course_students cs
          JOIN exams e   ON e.course_id = cs.course_id
          JOIN courses c ON c.id = e.course_id
-        WHERE cs.student_id = ? AND e.status IN ('published', 'closed')
+        WHERE cs.student_id = ? AND e.status IN ('published', 'closed') AND ${EXAM_AUDIENCE_SQL}
         ORDER BY e.start_time IS NULL, e.start_time`,
       [user.id]);
 
@@ -53,7 +60,11 @@ export async function GET(req: NextRequest) {
           startTime: e.start_time,
           endTime: e.end_time,
           status: e.status,
-          course: { code: e.course_code, name: e.course_name },
+          course: { id: e.course_id, code: e.course_code, name: e.course_name },
+          // personal course, or a school's (the dashboard shows them in separate tabs)
+          space: e.org_id ?? 'personal', school: e.school_name ?? null,
+          light: mode === 'light',             // a Light test: no waiting room and no code
+          myStatus: e.my_status ?? null,       // ready / in_progress / submitted / … (null = not started)
           modeLabel: MODE_LABEL[mode as keyof typeof MODE_LABEL],
           phoneAllowed: Boolean(rules.allowPhone),
           // what the student should know before the exam (phone is shown separately)

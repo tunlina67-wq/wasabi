@@ -1,5 +1,5 @@
 export type ParsedQuestion = {
-  type: 'mcq' | 'fill_blank' | 'paragraph';
+  type: 'mcq' | 'mcq_multi' | 'fill_blank' | 'paragraph';
   questionText: string;
   points: number;
   options: { text: string; isCorrect: boolean }[];
@@ -66,28 +66,35 @@ function toQuestion(block: string[]): ParsedQuestion {
 
   // Type rules: options → multiple choice; answer but no options → fill in the blank
   // (a blank OR a direct question); no options and no answer → paragraph.
-  const type: ParsedQuestion['type'] =
+  let type: ParsedQuestion['type'] =
     options.length >= 2 ? 'mcq' : answer ? 'fill_blank' : 'paragraph';
   let acceptedAnswers: string[] = [];
 
   if (answer && type === 'mcq') {
-    const letter = answer.match(/^\(?([a-h])\)?\.?$/i);
-    const idx = letter
-      ? letter[1].toLowerCase().charCodeAt(0) - 97
-      : options.findIndex((o) => o.text.toLowerCase() === answer!.toLowerCase());
-    if (idx >= 0 && idx < options.length) options.forEach((o, i) => (o.isCorrect = i === idx));
+    // "Answer: B" → one; "Answer: A, C" / "A and C" / "AC" → several
+    const letters = answer.replace(/\band\b|&/gi, ',').split(/[,;\s]+/).map((x) => x.replace(/[().]/g, '')).filter(Boolean);
+    const allLetters = letters.length > 0 && letters.every((x) => /^[a-h]$/i.test(x));
+    const packed = !allLetters && /^[a-h]{2,8}$/i.test(answer.trim()) ? answer.trim().split('') : null;
+    const picks = (allLetters ? letters : packed ?? []).map((x) => x.toLowerCase().charCodeAt(0) - 97).filter((i) => i >= 0 && i < options.length);
+    if (picks.length) options.forEach((o, i) => (o.isCorrect = picks.includes(i)));
+    else {
+      const idx = options.findIndex((o) => o.text.toLowerCase() === answer!.toLowerCase());
+      if (idx >= 0) options.forEach((o, i) => (o.isCorrect = i === idx));
+    }
   } else if (answer) {
     acceptedAnswers = answer.split(/[,;|]/).map((s) => s.trim()).filter(Boolean);
   }
 
   const correctCount = options.filter((o) => o.isCorrect).length;
+  if (type === 'mcq' && correctCount >= 2) type = 'mcq_multi'; // several right options: "select all correct answers"
   const needsReview =
-    (type === 'mcq' && correctCount !== 1) ||                  // no correct option, or more than one
+    (type === 'mcq' && correctCount !== 1) ||                  // no correct option
+    (type === 'mcq_multi' && correctCount >= options.length) || // every option right: nothing to choose
     (type === 'fill_blank' && acceptedAnswers.length === 0) ||
     (type === 'paragraph' && BLANK.test(text));                // has ____ but no answer: probably forgotten
 
   return {
     type, questionText: text.trim(), points,
-    options: type === 'mcq' ? options : [], acceptedAnswers, needsReview,
+    options: type === 'mcq' || type === 'mcq_multi' ? options : [], acceptedAnswers, needsReview,
   };
 }

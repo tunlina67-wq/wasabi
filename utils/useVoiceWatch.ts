@@ -1,88 +1,72 @@
 'use client';
-// Listens to the microphone level IN THE BROWSER. Nothing is recorded or uploaded:
-// it only measures how loud the speech frequencies are, and reports "talking started / stopped".
-import { useEffect, useRef } from 'react';
+// utils/useVoiceWatch.ts   — REPLACES the old file
+// Listens to the microphone IN THE BROWSER (nothing is recorded or uploaded) and reports "voice_detected"
+// only for real, fairly loud talking that lasts a few seconds (see voiceGate.ts for the rules).
+// Returns the current level so the practice exam can show it while testing.
+import { useEffect, useRef, useState } from 'react';
+import { FRAME_MS, VoiceGate } from './voiceGate';
 
 type Report = (type: string, details?: Record<string, number | string>, now?: boolean) => void;
+export type VoiceStatus = { level: number; floor: number; loud: boolean; on: boolean };
 
-const STEP_MS = 200;          // measure 5 times a second
-const CALIBRATE_STEPS = 50;   // first 10 s: learn how loud the room normally is (fan, air-con…)
-const MARGIN_DB = 12;         // this much louder than the room = someone speaking near the mic
-const WINDOW = 25;            // look at the last 5 s…
-const TALK_STEPS = 15;        // …talking if 3 s of it were loud (speech has small pauses)
-const QUIET_END_MS = 10000;   // 10 s of quiet ends one talking episode
+const log = (...a: unknown[]) => console.info('[voice checks]', ...a);
 
-export function useVoiceWatch(stream: MediaStream | null, active: boolean, report: Report) {
+export function useVoiceWatch(stream: MediaStream | null | undefined, active: boolean, report: Report): VoiceStatus {
+  const [status, setStatus] = useState<VoiceStatus>({ level: -120, floor: -75, loud: false, on: false });
   const reportRef = useRef(report);
   reportRef.current = report;
 
   useEffect(() => {
-    if (!active || !stream || stream.getAudioTracks().length === 0) return;
+    if (!active) return;
+    if (!stream || stream.getAudioTracks().length === 0) { log('no microphone in the stream: talking check is off'); return; }
 
-    const ctx = new AudioContext();
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 2048;
-    ctx.createMediaStreamSource(stream).connect(analyser); // not connected to the speakers: no echo
-    const bins = new Float32Array(analyser.frequencyBinCount);
-    const hz = ctx.sampleRate / analyser.fftSize;
-    const lo = Math.floor(300 / hz), hi = Math.ceil(3400 / hz); // the range of the human voice
+    let ctx: AudioContext | null = null;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      ctx = new Ctx();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.2;    // follow the sound closely (the default 0.8 smears 0.1 s sounds)
+      source.connect(analyser);                // not connected to the speakers: no echo
+      ctx.resume().catch(() => {});
 
-    // browsers start audio "suspended" until the user clicks or types once
-    const resume = () => { if (ctx.state === 'suspended') ctx.resume(); };
-    window.addEventListener('click', resume);
-    window.addEventListener('keydown', resume);
+      const buf = new Float32Array(analyser.frequencyBinCount);
+      const binHz = ctx.sampleRate / analyser.fftSize;
+      // total power of the bins between lo and hi Hz, in dB (the sum, so it does not depend on how wide the band is)
+      const band = (lo: number, hi: number) => {
+        let sum = 0;
+        const from = Math.max(1, Math.floor(lo / binHz)), to = Math.min(buf.length - 1, Math.ceil(hi / binHz));
+        for (let i = from; i <= to; i++) sum += Math.pow(10, buf[i] / 10);
+        return 10 * Math.log10(sum + 1e-12);
+      };
 
-    const calibration: number[] = [];
-    let floor = 0;
-    const recent: boolean[] = [];
-    let talking = false, talkStart = 0, quietMs = 0;
-
-    function level() {
-      analyser.getFloatFrequencyData(bins); // dB per frequency
-      let sum = 0;
-      for (let i = lo; i <= hi; i++) if (Number.isFinite(bins[i])) sum += 10 ** (bins[i] / 10);
-      return sum > 0 ? 10 * Math.log10(sum / (hi - lo + 1)) : -120;
+      const gate = new VoiceGate();
+      let n = 0;
+      setStatus((s) => ({ ...s, on: true }));
+      timer = setInterval(() => {
+        if (!ctx || ctx.state !== 'running') { ctx?.resume().catch(() => {}); return; }
+        analyser.getFloatFrequencyData(buf);
+        const mid = band(300, 3400), high = band(4000, 8000);
+        const hit = gate.push(Date.now(), mid, high);
+        if (++n % 5 === 0) setStatus({ level: Math.round(mid), floor: Math.round(gate.floorDb), loud: gate.loud, on: true });
+        if (n % 50 === 0) log('level', { mid: Math.round(mid), high: Math.round(high), floor: Math.round(gate.floorDb) });
+        if (hit) {
+          log('TALKING reported', hit);
+          reportRef.current('voice_detected', { seconds: hit.seconds, peak_db: hit.peakDb, room_db: hit.floorDb }, true);
+        }
+      }, FRAME_MS);
+    } catch (e) {
+      log('talking check could not start', e);
     }
-
-    const timer = setInterval(() => {
-      if (ctx.state !== 'running') return;
-      const db = level();
-
-      if (calibration.length < CALIBRATE_STEPS) {
-        calibration.push(db);
-        if (calibration.length === CALIBRATE_STEPS) {
-          const sorted = [...calibration].sort((a, b) => a - b);
-          floor = sorted[Math.floor(sorted.length / 2)]; // median = the normal room sound
-        }
-        return;
-      }
-
-      const loud = db > floor + MARGIN_DB;
-      if (!loud && !talking) floor = floor * 0.995 + db * 0.005; // follow slow changes (air-con turning on)
-      recent.push(loud);
-      if (recent.length > WINDOW) recent.shift();
-      const loudCount = recent.filter(Boolean).length;
-
-      if (!talking && loudCount >= TALK_STEPS) {
-        talking = true;
-        talkStart = Date.now();
-        quietMs = 0;
-        reportRef.current('voice_detected', undefined, true);
-      } else if (talking) {
-        quietMs = loud ? 0 : quietMs + STEP_MS;
-        if (quietMs >= QUIET_END_MS) {
-          talking = false;
-          reportRef.current('voice_stopped', { seconds: Math.round((Date.now() - talkStart - QUIET_END_MS) / 1000) });
-          recent.length = 0;
-        }
-      }
-    }, STEP_MS);
 
     return () => {
       clearInterval(timer);
-      window.removeEventListener('click', resume);
-      window.removeEventListener('keydown', resume);
-      ctx.close();
+      ctx?.close().catch(() => {});
+      setStatus((s) => ({ ...s, on: false }));
     };
-  }, [stream, active]);
+  }, [active, stream]);
+
+  return status;
 }

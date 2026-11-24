@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import StudentNoteUpload from '@/components/StudentNoteUpload';
 import CameraConsent from '@/components/CameraConsent';
 import IdentityPhoto from '@/components/IdentityPhoto';
 
@@ -14,6 +15,7 @@ type State = {
     isPractice: boolean; modeLabel: string; durationMinutes: number; phoneAllowed: boolean;
     allowLateEntry: boolean; reconnectCode: boolean; rulesOn: string[];
     camera: boolean; microphone: boolean; snapshots: boolean; identityPhotos: boolean;
+    honestyPledge?: boolean; forwardOnly?: boolean; minMinutesBeforeSubmit?: number; codeMinutes?: number; light?: boolean;
   };
   times: { readyOpens: string; start: string; codeCloses: string; deadline: string; end: string } | null;
   attempt: {
@@ -25,6 +27,7 @@ type State = {
   sameBrowser: boolean;
   lateAllowed: boolean;
   practiceCode: string | null;
+  masterToken?: boolean; // the owner's test student: may enter at once
 };
 
 function clock(ms: number) {
@@ -44,6 +47,7 @@ export default function ReadyRoom() {
   const [offset, setOffset] = useState(0);
   const [tick, setTick] = useState(Date.now());
   const [code, setCode] = useState('');
+  const [pledge, setPledge] = useState(false); // the honesty statement, when the exam asks for it
   const [busy, setBusy] = useState(false);
   const [needReconnect, setNeedReconnect] = useState(false);
   const [mediaOk, setMediaOk] = useState(false);
@@ -95,10 +99,13 @@ export default function ReadyRoom() {
 
   async function enter(e: React.FormEvent) {
     e.preventDefault();
-    if (await send('enter', { code, consent: mediaOk })) router.push(`/student/exams/${id}/take`);
+    if (await send('enter', { code, consent: mediaOk, pledge })) router.push(`/student/exams/${id}/take`);
     else setCode('');
   }
   async function resume() { if (await send('resume')) router.push(`/student/exams/${id}/take`); }
+  async function masterEnter() { if (await send('master_enter')) router.push(`/student/exams/${id}/take`); }
+  // Light test: no waiting room and no code
+  async function startLight() { if (await send('start', { pledge })) router.push(`/student/exams/${id}/take`); }
   async function restart() {
     if (!confirm('Start the practice exam again from the beginning?')) return;
     if (await send('practice_restart')) { setCode(''); setNeedReconnect(false); load(); }
@@ -116,14 +123,22 @@ export default function ReadyRoom() {
   const needsMedia = s.exam.camera || s.exam.microphone;
   const practice = s.exam.isPractice;
 
+  const needPledge = Boolean(s.exam.honestyPledge) && a?.status !== 'in_progress';
   const codeBox = (label: string) => (
     <form onSubmit={enter} className="mt-4 space-y-2">
+      {needPledge && (
+        <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${pledge ? 'border-green-600/60 bg-green-500/10' : 'border-amber-500/50'}`}>
+          <input type="checkbox" className="mt-0.5" checked={pledge} onChange={(e) => setPledge(e.target.checked)} />
+          <span><b>I will not use outside help</b> during this exam: no other people, websites, AI tools or materials that are not allowed.
+            <span className="block text-xs opacity-70">The time you tick this is recorded.</span></span>
+        </label>
+      )}
       <label className="block text-sm">{label}</label>
       <div className="flex gap-2">
         <input className="auth-input text-center font-mono text-2xl tracking-widest" inputMode="numeric"
           autoComplete="one-time-code" maxLength={6} placeholder="••••••" value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus />
-        <button className="auth-button px-6" disabled={busy || code.length !== 6 || (needsMedia && !mediaOk)}>Enter</button>
+        <button className="auth-button px-6" disabled={busy || code.length !== 6 || (needsMedia && !mediaOk) || (needPledge && !pledge)}>Enter</button>
       </div>
       {needsMedia && !mediaOk && <p className="text-xs text-amber-500">Test your camera and tick &quot;I agree&quot; below first.</p>}
       {a && a.triesLeft < 5 && <p className="text-xs text-amber-500">{a.triesLeft} tries left</p>}
@@ -135,7 +150,17 @@ export default function ReadyRoom() {
   if (!t) {
     body = <p>Your teacher has not set a start time yet.</p>;
   } else if (a?.status === 'banned') {
-    body = <p className="text-red-500">You have been removed from this exam{a.banReason ? `: ${a.banReason}` : ''}. Please talk to your teacher.</p>;
+    body = (
+      <>
+        <p className="text-red-500">You have been removed from this exam{a.banReason ? `: ${a.banReason}` : ''}. Please talk to your teacher.</p>
+        {practice && (
+          <>
+            <Link href={`/student/exams/${id}/result`} className="auth-button mt-4 inline-block px-6 py-2">See what was recorded</Link>
+            <button onClick={restart} disabled={busy} className="mt-4 block w-full text-xs underline opacity-70">Start the practice again</button>
+          </>
+        )}
+      </>
+    );
   } else if (a?.status === 'submitted') {
     body = practice ? (
       <>
@@ -154,6 +179,27 @@ export default function ReadyRoom() {
           : <button onClick={resume} disabled={busy} className="auth-button mt-4 px-6">
               {s.sameBrowser ? 'Continue the exam' : 'Continue here'}
             </button>}
+      </>
+    );
+  } else if (s.exam.light) {
+    // Light test: a countdown, then the student starts it themselves (no waiting room, no exam code)
+    body = now < at(t.start) ? (
+      <>
+        <p className="text-sm uppercase tracking-wide opacity-70">Starts at {hhmm(t.start)}</p>
+        <p className="mt-1 text-5xl font-bold tabular-nums">{clock(at(t.start) - now)}</p>
+        <p className="mt-2 text-sm opacity-70">This is a Light test: no waiting room and no code. Come back at the start time (or keep this page open) and press Start.</p>
+      </>
+    ) : (
+      <>
+        <p className="font-semibold text-green-400">The exam is open.</p>
+        <p className="text-sm opacity-70">It ends at {hhmm(t.deadline)} ({clock(at(t.deadline) - now)} left).</p>
+        {needPledge && (
+          <label className={`mx-auto mt-3 flex max-w-md cursor-pointer items-start gap-3 rounded-lg border p-3 text-left text-sm ${pledge ? 'border-green-600/60 bg-green-500/10' : 'border-amber-500/50'}`}>
+            <input type="checkbox" className="mt-0.5" checked={pledge} onChange={(e) => setPledge(e.target.checked)} />
+            <span><b>I will not use outside help</b> during this exam.<span className="block text-xs opacity-70">The time you tick this is recorded.</span></span>
+          </label>
+        )}
+        <button onClick={startLight} disabled={busy || (needPledge && !pledge)} className="auth-button mt-4 w-auto px-8 py-3 text-base">Start exam →</button>
       </>
     );
   } else if (a && s.exam.identityPhotos && !s.idPhotos.join) {
@@ -226,23 +272,35 @@ export default function ReadyRoom() {
     (!a || a.status === 'ready' || a.status === 'late_waiting' || (a.status === 'in_progress' && needReconnect));
 
   return (
-    <main className="mx-auto max-w-2xl p-6">
-      <Link href="/student/dashboard" className="text-sm underline opacity-70">← My exams</Link>
+    <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
+      <Link href="/student/dashboard" className="text-sm underline">← My exams</Link>
 
       {practice && (
-        <p className="mt-3 rounded border border-blue-500 p-2 text-sm text-blue-500">
+        <p className="mt-4 rounded-lg border border-blue-500/50 px-3 py-2 text-sm text-blue-300" style={{ background: 'var(--accent-soft)' }}>
           Practice exam: the same steps as a real exam. Nothing counts, and you can start again any time.
         </p>
       )}
-      <p className="mt-3 text-xs opacity-70">{s.exam.course.code} – {s.exam.course.name}</p>
-      <h1 className="text-2xl font-bold">{s.exam.title}</h1>
-      <p className="text-sm opacity-70">
-        {t ? `${hhmm(t.start)} → ${hhmm(t.deadline)}` : 'Time not set'} · {s.exam.durationMinutes} min
-      </p>
+      <div className="mt-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-blue-400">{s.exam.course.code} · {s.exam.course.name}</p>
+        <h1 className="page-title">{s.exam.title}</h1>
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          <span className="badge">🗓 {t ? `${hhmm(t.start)} → ${hhmm(t.deadline)}` : 'Time not set'}</span>
+          <span className="badge">⏱ {s.exam.durationMinutes} min</span>
+          <span className="badge badge-accent">{s.exam.modeLabel}</span>
+        </p>
+      </div>
 
-      <section className="my-6 rounded-lg border p-6 text-center">
+      <section className="my-6 rounded-2xl border p-6 text-center sm:p-8">
         {body}
         {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
+        {/* the owner's test student: try the real exam now (only shown to master-key test accounts) */}
+        {s.masterToken && t && !ended && a?.status !== 'in_progress' && a?.status !== 'submitted' && a?.status !== 'banned' && (
+          <div className="mx-auto mt-6 max-w-md rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
+            <p className="font-semibold text-amber-200">🔑 Master token <span className="font-normal text-amber-200/70">(your test account)</span></p>
+            <p className="mt-1 text-xs text-slate-400">Enter this exam right now: no waiting room, no code{now < at(t.start) ? ', no waiting for the start time' : ''}. Recorded on the attempt.</p>
+            <button onClick={masterEnter} disabled={busy} className="btn mt-2 w-full border-amber-500/60">Enter now with the master token →</button>
+          </div>
+        )}
         {practice && (a?.status === 'submitted' || ended || (a && a.status !== 'in_progress')) && (
           <button onClick={restart} disabled={busy} className="mt-4 block w-full text-xs underline opacity-70">Start the practice again</button>
         )}
@@ -253,10 +311,20 @@ export default function ReadyRoom() {
       )}
 
       <section className="mt-6 rounded-lg border p-4 text-sm">
-        <p><b>{s.exam.modeLabel}</b> · {s.exam.phoneAllowed ? 'Phone or computer' : 'Computer only (no phone)'}</p>
-        <p className="mt-1 opacity-80">{s.exam.rulesOn.length > 0 ? s.exam.rulesOn.join(' · ') : 'No special rules'}</p>
-        {s.exam.description && <p className="mt-3 whitespace-pre-wrap">{s.exam.description}</p>}
+        <h2 className="mb-2 font-semibold">Rules for this exam</h2>
+        <p className="flex flex-wrap gap-1.5">
+          <span className="badge">{s.exam.phoneAllowed ? '📱 Phone or computer' : '💻 Computer only'}</span>
+          {s.exam.rulesOn.length > 0 ? s.exam.rulesOn.map((r) => <span key={r} className="badge">{r}</span>) : <span className="badge">No special rules</span>}
+        </p>
+        {(s.exam.forwardOnly || Number(s.exam.minMinutesBeforeSubmit) > 0) && (
+          <ul className="mt-3 space-y-1 text-sm text-amber-200">
+            {s.exam.forwardOnly && <li>➡ One question at a time. Once you go to the next question you can&apos;t go back.</li>}
+            {Number(s.exam.minMinutesBeforeSubmit) > 0 && <li>⏱ Submitting opens {s.exam.minMinutesBeforeSubmit} minutes after you start.</li>}
+          </ul>
+        )}
+        {s.exam.description && <p className="mt-3 whitespace-pre-wrap text-slate-300">{s.exam.description}</p>}
       </section>
+      {!practice && <StudentNoteUpload examId={id} />}
     </main>
   );
 }

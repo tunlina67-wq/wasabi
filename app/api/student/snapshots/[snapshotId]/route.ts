@@ -17,6 +17,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       `SELECT s.image FROM snapshots s JOIN exam_attempts a ON a.id = s.attempt_id
         WHERE s.id = ? AND a.student_id = ?`, [snapshotId, user.id]);
     if (r.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!r[0].image?.length) return NextResponse.json({ error: 'This photo was removed' }, { status: 410 }); // removed after the teacher downloaded it
     return new NextResponse(new Uint8Array(r[0].image), {
       headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' },
     });

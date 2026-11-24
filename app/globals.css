@@ -1,52 +1,214 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   WASABI design system: one dark theme for the whole app (matches the start page).
+   Pages are built with Tailwind utilities; the base layer below gives every plain
+   section, table, field and button the same look, so all pages stay consistent.
+   ========================================================================== */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
+  --bg: #070b14;            /* page */
+  --surface: #0e1421;       /* cards, sections */
+  --surface-2: #141b2b;     /* fields, buttons, hover */
+  --surface-3: #1b2436;     /* hover on surface-2 */
+  --line: #222b3d;          /* borders */
+  --line-strong: #33405a;
+  --text: #e5e9f0;
+  --muted: #94a3b8;
+  --accent: #3b82f6;
+  --accent-strong: #2563eb;
+  --accent-soft: rgb(59 130 246 / 0.14);
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --bad: #ef4444;
+  --info: #0ea5e9;
+  --radius: 0.75rem;
+
+  /* older pages read these */
+  --background: var(--bg);
+  --foreground: var(--text);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  *, ::before, ::after { border-color: var(--line); }
+
+  html { background: var(--bg); }
+  body {
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgb(37 99 235 / 0.10), transparent 60%),
+      radial-gradient(900px 500px at 110% 0%, rgb(14 165 233 / 0.06), transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
+
+  h1, h2, h3 { letter-spacing: -0.015em; color: #f3f5f9; }
+  h1 { line-height: 1.2; }
+
+  ::selection { background: rgb(59 130 246 / 0.35); }
+
+  a, button, summary { transition: color .15s, background-color .15s, border-color .15s, opacity .15s, box-shadow .15s; }
+  button:not(:disabled), summary, [role="button"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  /* every bordered block becomes a card */
+  section.border, .rounded-lg.border, .rounded-xl.border, details.border, li.border.rounded, li.rounded-lg {
+    background-color: var(--surface);
+  }
+  main section.rounded-lg.border, main details.rounded-lg.border {
+    padding: 1.25rem;
+    border-radius: var(--radius);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.02) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  }
+
+  /* small outlined buttons and link-buttons */
+  button.border, a.border, label.border {
+    background-color: var(--surface-2);
+    border-radius: 0.5rem;
+  }
+  button.border:not(:disabled):hover, a.border:hover, label.border:hover {
+    background-color: var(--surface-3);
+    border-color: var(--line-strong);
+  }
+
+  /* underlined text links */
+  a.underline, button.underline {
+    color: #93c5fd;
+    text-decoration-color: rgb(147 197 253 / 0.35);
+    text-underline-offset: 3px;
+  }
+  a.underline:hover, button.underline:hover { color: #bfdbfe; text-decoration-color: currentColor; }
+  .text-red-500.underline, button.underline.text-red-500 { color: #f87171; text-decoration-color: rgb(248 113 113 / 0.4); }
+
+  /* tables */
+  table { border-collapse: collapse; }
+  thead { background: rgb(255 255 255 / 0.02); }
+  thead th {
+    font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); white-space: nowrap;
+  }
+  tbody tr { border-color: var(--line); }
+  tbody tr:hover { background: rgb(255 255 255 / 0.025); }
+
+  /* plain fields (the ones without .auth-input) */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.auth-input),
+  select:not(.auth-input), textarea:not(.auth-input) {
+    background-color: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+  }
+  select option { background: var(--surface-2); color: var(--text); }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 1rem; height: 1rem; }
+  input[type="file"] { color: var(--muted); font-size: 0.85rem; }
+  input[type="file"]::file-selector-button {
+    margin-right: .75rem; padding: .4rem .8rem; border-radius: .5rem; border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--text); cursor: pointer;
+  }
+  input[type="date"], input[type="datetime-local"] { color-scheme: dark; }
+
+  code {
+    font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: .85em;
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: .375rem; padding: .05rem .35rem;
+  }
+
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: '▸'; display: inline-block; margin-right: .5rem; color: var(--muted); transition: transform .15s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+
+  /* scrollbars */
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 2px solid var(--bg); }
+
+  label > .text-sm { display: block; margin-bottom: 0.2rem; color: var(--muted); }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
 @layer components {
-  .auth-page {
-    @apply min-h-screen flex items-center justify-center bg-gray-950 px-4;
-  }
-  .auth-card {
-    @apply w-full max-w-sm bg-gray-900 rounded-xl shadow-lg p-8;
-  }
-  .auth-title {
-    @apply text-3xl font-bold text-blue-500 mb-6 text-center;
-  }
+  /* ---- forms & buttons used everywhere ---- */
   .auth-input {
-    @apply w-full px-4 py-2 rounded-lg bg-gray-800 text-white placeholder-gray-400 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500;
+    @apply w-full rounded-lg border px-3 py-2 text-white outline-none transition placeholder:text-slate-500;
+    background-color: var(--surface-2);
+    border-color: var(--line);
+    margin-top: 0.25rem;
   }
+  .auth-input:hover { border-color: var(--line-strong); }
+  .auth-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(59 130 246 / 0.25); }
+  .auth-input:disabled { opacity: .55; }
+
   .auth-button {
-    @apply w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold transition;
+    @apply inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-white transition;
+    background: linear-gradient(180deg, #3b82f6, #2563eb);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.15) inset, 0 6px 16px -6px rgb(37 99 235 / 0.6);
   }
-  .auth-link {
-    @apply text-blue-500 hover:underline;
+  .auth-button:not(:disabled):hover { background: linear-gradient(180deg, #4f8ff7, #2f6ef0); }
+  .auth-button:not(:disabled):active { transform: translateY(1px); }
+
+  .auth-link { @apply font-medium hover:underline; color: #60a5fa; text-underline-offset: 3px; }
+
+  .auth-page { @apply flex min-h-screen items-center justify-center px-4 py-10; }
+  .auth-card {
+    @apply w-full max-w-sm rounded-2xl border p-8;
+    background: linear-gradient(180deg, rgb(20 27 43 / 0.95), rgb(14 20 33 / 0.95));
+    box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.8);
   }
+  .auth-title { @apply mb-6 text-center text-3xl font-bold; color: #60a5fa; }
+
+  /* ---- building blocks for new markup ---- */
+  .page { @apply mx-auto w-full max-w-6xl px-4 py-8 sm:px-6; }
+  .page-title { @apply text-2xl font-bold sm:text-3xl; }
+  .page-sub { @apply mt-1 text-sm; color: var(--muted); }
+  .muted { color: var(--muted); }
+
+  .card { @apply rounded-xl border p-5; background: var(--surface); }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition;
+    background: var(--surface-2); border-color: var(--line);
+  }
+  .btn:not(:disabled):hover { background: var(--surface-3); border-color: var(--line-strong); }
+  .btn-primary { @apply text-white; background: var(--accent-strong); border-color: transparent; }
+  .btn-primary:not(:disabled):hover { background: var(--accent); }
+  .btn-danger { color: #fca5a5; border-color: rgb(239 68 68 / 0.45); }
+  .btn-danger:not(:disabled):hover { background: rgb(239 68 68 / 0.12); }
+
+  .badge {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium;
+    background: var(--surface-2); border-color: var(--line);
+  }
+  .badge-ok { color: #4ade80; border-color: rgb(34 197 94 / 0.4); background: rgb(34 197 94 / 0.10); }
+  .badge-warn { color: #fbbf24; border-color: rgb(245 158 11 / 0.4); background: rgb(245 158 11 / 0.10); }
+  .badge-bad { color: #f87171; border-color: rgb(239 68 68 / 0.45); background: rgb(239 68 68 / 0.10); }
+  .badge-info { color: #38bdf8; border-color: rgb(14 165 233 / 0.4); background: rgb(14 165 233 / 0.10); }
+  .badge-accent { color: #93c5fd; border-color: rgb(59 130 246 / 0.45); background: var(--accent-soft); }
+
+  .stat { @apply rounded-xl border p-4; background: var(--surface); }
+  .stat-value { @apply text-2xl font-bold tabular-nums sm:text-3xl; }
+  .stat-label { @apply mt-0.5 text-xs font-medium uppercase tracking-wide; color: var(--muted); }
+
+  .seg { @apply inline-flex rounded-lg border p-0.5; background: var(--surface-2); }
+  .seg > button { @apply rounded-md px-3 py-1 text-sm; color: var(--muted); }
+  .seg > button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .4); }
+
+  .table-wrap { @apply overflow-x-auto rounded-xl border; background: var(--surface); }
+  .table-wrap table { @apply w-full text-sm; }
+  .table-wrap th, .table-wrap td { @apply px-3 py-2.5 text-left; }
+  .table-wrap tbody tr { @apply border-t; }
 }
 
-/* temporary breathing room until the design pass */
-main section { padding: 1.25rem !important; }
-.auth-input  { margin-top: 0.25rem; padding: 0.5rem 0.75rem; }
-.auth-button { padding: 0.5rem 1rem; }
-label > .text-sm { display: block; margin-bottom: 0.15rem; }
+/* Edge / IE draw their own eye and clear (×) buttons inside password fields; ours is the only one */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear { display: none; }

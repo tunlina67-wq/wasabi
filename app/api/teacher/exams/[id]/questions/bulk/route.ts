@@ -5,6 +5,7 @@ import { getUserFromRequest } from '@/utils/auth';
 import { parseQuestions } from '@/utils/parseQuestions';
 import { setLabels } from '@/utils/question';
 
+import { examAccess, isStaff, pickQuestionSections, setQuestionSections } from '@/utils/access';
 const bad = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -12,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(req: NextRequest, { params }: Ctx) {
   const user = getUserFromRequest(req);
   if (!user) return bad('Not logged in', 401);
-  if (user.role !== 'teacher') return bad('Teachers only', 403);
+  if (!isStaff(user)) return bad('Teachers only', 403);
   const { id: examId } = await params;
 
   let body: any;
@@ -28,12 +29,16 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const conn = await getConnection();
   try {
+    const acc = await examAccess(conn, user, examId, 'write');
+    if ('error' in acc) return acc.error;
     const [rows]: any = await conn.execute(
-      'SELECT status, set_count FROM exams WHERE id = ? AND teacher_id = ?', [examId, user.id]);
+      'SELECT status, set_count FROM exams WHERE id = ?', [examId]);
     if (rows.length === 0) return bad('Exam not found', 404);
     if (rows[0].status !== 'draft') return bad('Only draft exams can be edited', 409);
     if (questionSet && !setLabels(Number(rows[0].set_count)).includes(questionSet))
       return bad(`This exam has no Set ${questionSet}`);
+    const secs = await pickQuestionSections(conn, examId, body.sectionIds);
+    if ('error' in secs) return bad(secs.error);
 
     let needReview = 0;
     await conn.beginTransaction();
@@ -61,6 +66,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
              VALUES (?, ?, ?, ?, ?)`,
             [randomUUID(), questionId, q.options[i].text, q.options[i].isCorrect, i + 1]);
         }
+        await setQuestionSections(conn, questionId, secs.ids);
       }
       await conn.commit();
     } catch (e) {

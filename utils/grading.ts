@@ -13,7 +13,7 @@ import { isMode, resolveRules } from '@/utils/examRules';
   export const containsTrap = (text: string | null, w?: string) =>
     Boolean(w && text && new RegExp(`\\b${w}\\b`, 'i').test(text));
 
-  export type Order = { questions: string[]; options: Record<string, string[]>; trap?: string };
+  export type Order = { questions: string[]; options: Record<string, string[]>; trap?: string; pos?: number }; // pos: forward-only exams, the question the student is on
 
 // Fisher–Yates shuffle with a secure random source
 function shuffle<T>(list: T[]): T[] {
@@ -44,13 +44,20 @@ export async function assignPaper(conn: any, exam: any, attemptId: string): Prom
   const candidates = labels.filter((l) => countOf(l) === fewest);
   const set = candidates[crypto.randomInt(0, candidates.length)];
 
+  // the student's section in this course (questions can be limited to some sections)
+  const [me]: any = await conn.execute(
+    `SELECT cs.section_id FROM exam_attempts a JOIN course_students cs ON cs.student_id = a.student_id AND cs.course_id = ?
+      WHERE a.id = ?`, [exam.course_id ?? '', attemptId]);
+  const section = me[0]?.section_id ?? '';
   const [qs]: any = await conn.execute(
-    `SELECT id, type FROM questions WHERE exam_id = ? AND (question_set IS NULL OR question_set = ?)
-      ORDER BY position, id`, [exam.id, set]);
+    `SELECT q.id, q.type FROM questions q WHERE q.exam_id = ? AND (q.question_set IS NULL OR q.question_set = ?)
+        AND (NOT EXISTS (SELECT 1 FROM question_sections x WHERE x.question_id = q.id)
+             OR EXISTS (SELECT 1 FROM question_sections x WHERE x.question_id = q.id AND x.section_id = ?))
+      ORDER BY q.position, q.id`, [exam.id, set, section]);
   const questions: string[] = qs.map((q: any) => q.id);
 
   const options: Record<string, string[]> = {};
-  const mcqIds = qs.filter((q: any) => q.type === 'mcq').map((q: any) => q.id);
+  const mcqIds = qs.filter((q: any) => q.type === 'mcq' || q.type === 'mcq_multi').map((q: any) => q.id);
   if (mcqIds.length > 0) {
     const [opts]: any = await conn.execute(
       `SELECT id, question_id FROM question_options WHERE question_id IN (${mcqIds.map(() => '?').join(',')})
@@ -99,16 +106,24 @@ export async function finalizeAttempt(
     const [correct]: any = await conn.execute(
       `SELECT question_id, id FROM question_options WHERE question_id IN (${marks}) AND is_correct = TRUE`, ids);
     const [ans]: any = await conn.execute(
-      'SELECT question_id, option_id, answer_text FROM attempt_answers WHERE attempt_id = ?', [attempt.id]);
+      'SELECT question_id, option_id, option_ids, answer_text FROM attempt_answers WHERE attempt_id = ?', [attempt.id]);
     const answerOf = new Map<string, any>(ans.map((a: any) => [a.question_id, a]));
     const correctOf = new Map<string, string>(correct.map((c: any) => [c.question_id, c.id]));
+    const correctSetOf = new Map<string, Set<string>>();
+    for (const c of correct) (correctSetOf.get(c.question_id) ?? correctSetOf.set(c.question_id, new Set()).get(c.question_id)!).add(c.id);
 
     for (const q of qs) {
       const a = answerOf.get(q.id);
-      if (a && (a.option_id || (a.answer_text ?? '').trim())) answered++;
+      const ticked = pickedOptions(a?.option_ids);
+      if (a && (a.option_id || ticked.length || (a.answer_text ?? '').trim())) answered++;
       if (q.type === 'paragraph') continue; // the teacher marks these
       let score = 0;
       if (q.type === 'mcq' && a?.option_id && a.option_id === correctOf.get(q.id)) score = Number(q.points);
+      // multiple answers: all or nothing, the ticked options must be exactly the correct ones
+      if (q.type === 'mcq_multi' && ticked.length) {
+        const right = correctSetOf.get(q.id) ?? new Set<string>();
+        if (ticked.length === right.size && ticked.every((x) => right.has(x))) score = Number(q.points);
+      }
       if (q.type === 'fill_blank' && a?.answer_text &&
           acceptedList(q.accepted_answers).map(norm).includes(norm(a.answer_text))) score = Number(q.points);
       // unanswered questions get a row too, so the report shows 0 instead of a gap
@@ -122,4 +137,28 @@ export async function finalizeAttempt(
     `UPDATE exam_attempts SET status = 'submitted', submitted_at = ?, session_token = NULL WHERE id = ?`,
     [submittedAt, attempt.id]);
   await logEvent(conn, attempt.id, auto ? 'auto_submitted' : 'submitted', 'note', { answered, total: ids.length });
+}
+
+// attempt_answers.option_ids → the ticked option ids of a multiple-answer question
+export function pickedOptions(raw: unknown): string[] {
+  let v: unknown = raw;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return []; } }
+  return Array.isArray(v) ? [...new Set(v.map(String))] : [];
+}
+
+// Full marks of each attempt's OWN paper (the questions it was given: its set and its section), by attempt id.
+// Attempts that never got a paper are left out.
+export async function paperMaxOf(conn: any, examIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!examIds.length) return out;
+  const marks = examIds.map(() => '?').join(',');
+  const [qs]: any = await conn.execute(`SELECT id, points FROM questions WHERE exam_id IN (${marks})`, examIds);
+  const pts = new Map<string, number>(qs.map((q: any) => [q.id, Number(q.points)]));
+  const [as]: any = await conn.execute(
+    `SELECT id, question_order FROM exam_attempts WHERE exam_id IN (${marks}) AND question_order IS NOT NULL`, examIds);
+  for (const a of as) {
+    const ids = parseOrder(a.question_order)?.questions;
+    if (ids) out.set(a.id, ids.reduce((s, q) => s + (pts.get(q) ?? 0), 0));
+  }
+  return out;
 }

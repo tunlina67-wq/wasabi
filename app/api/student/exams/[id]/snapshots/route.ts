@@ -12,9 +12,11 @@ type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 const MAX_BYTES = { camera: 150_000, screen: 400_000 };
-const MAX_PER_ATTEMPT = 40;        // per kind, exam snapshots
+const MAX_PER_ATTEMPT = 60;        // per kind
+const MAX_PER_REASON = 12;         // per reason, so one kind of event cannot use up all the pictures
 const MAX_ID_PHOTOS = 3;           // per step (allows a couple of retakes)
-const EXAM_REASONS = ['random', 'multiple_faces', 'phone_seen', 'camera_covered', 'left_page', 'fullscreen_exit'];
+const EXAM_REASONS = ['random', 'multiple_faces', 'phone_seen', 'camera_covered', 'left_page', 'fullscreen_exit', 'suspicious_activity',
+  'print_screen', 'system_key', 'copy_attempt', 'right_click', 'talking'];
 const ID_REASONS = ['id_join', 'id_entry'];
 
 export async function POST(req: NextRequest, { params }: Ctx) {
@@ -52,7 +54,15 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       if (!['ready', 'late_waiting', 'in_progress'].includes(attempt.status)) return bad('Not in this exam', 409);
       if (!rules.identityPhotos) return bad('Identity photos are off for this exam', 403);
     } else {
-      if (attempt.status !== 'in_progress') return bad('Not in this exam', 409);
+      let allowed = attempt.status === 'in_progress';
+      if (!allowed && attempt.status === 'banned' && kind === 'screen' && ['fullscreen_exit', 'left_page'].includes(reason)) {
+        // the 4th exit bans the attempt a moment BEFORE its picture arrives: accept that one picture
+        const [[{ n: justBanned }]]: any = await conn.execute(
+          `SELECT COUNT(*) AS n FROM exam_events WHERE attempt_id = ? AND type = 'rejoin_limit' AND TIMESTAMPDIFF(SECOND, created_at, NOW()) <= 120`,
+          [attempt.id]);
+        allowed = Number(justBanned) > 0;
+      }
+      if (!allowed) return bad('Not in this exam', 409);
       if (!rules[kind === 'camera' ? 'cameraSnapshots' : 'screenSnapshots']) return bad('Snapshots are off for this exam', 403);
     }
     // once inside the exam, only the browser that entered with the code may send pictures
@@ -66,6 +76,11 @@ export async function POST(req: NextRequest, { params }: Ctx) {
            : `SELECT COUNT(*) AS n FROM snapshots WHERE attempt_id = ? AND kind = ? AND reason NOT LIKE 'id\\_%'`,
       [attempt.id, isId ? reason : kind]);
     if (Number(n) >= (isId ? MAX_ID_PHOTOS : MAX_PER_ATTEMPT)) return bad('Photo limit reached', 429);
+    if (!isId) {
+      const [[{ r: sameReason }]]: any = await conn.execute(
+        'SELECT COUNT(*) AS r FROM snapshots WHERE attempt_id = ? AND reason = ?', [attempt.id, reason]);
+      if (Number(sameReason) >= MAX_PER_REASON) return bad('Photo limit reached', 429);
+    }
 
     const [ins]: any = await conn.execute(
       'INSERT INTO snapshots (attempt_id, kind, reason, image) VALUES (?, ?, ?, ?)', [attempt.id, kind, reason, image]);

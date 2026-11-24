@@ -4,6 +4,9 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { openSecure } from '@/components/SecureImg';
+import ProctorLinks from '@/components/ProctorLinks';
+import { copyText } from '@/utils/copyText';
 
 type Status = 'not_joined' | 'ready' | 'late_waiting' | 'in_progress' | 'submitted' | 'banned';
 type Student = {
@@ -88,7 +91,7 @@ export default function LiveExam() {
   }
 
   if (!data) {
-    return <main className="mx-auto max-w-5xl p-6"><p className={error ? 'text-red-500' : 'opacity-70'}>{error || 'Loading…'}</p></main>;
+    return <main className="page"><p className={error ? 'text-red-500' : 'opacity-70'}>{error || 'Loading…'}</p></main>;
   }
 
   const now = tick + offset;
@@ -101,24 +104,33 @@ export default function LiveExam() {
     : 'Finished';
 
   return (
-    <main className="mx-auto max-w-5xl p-6">
-      <Link href={`/teacher/exams/${id}`} className="text-sm underline opacity-70">← Back to the exam</Link>
-      <Link href={`/teacher/exams/${id}/results`} className="ml-4 text-sm underline opacity-70">Results →</Link>
-      <div className="mb-6 mt-2 flex flex-wrap items-end justify-between gap-4">
+    <main className="page">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <Link href={`/teacher/exams/${id}`} className="underline">← Back to the exam</Link>
+        <Link href={`/teacher/exams/${id}/results`} className="underline">Results →</Link>
+      </div>
+      <div className="mb-5 mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">{data.exam.title}: live</h1>
-          <p className="text-sm opacity-70">{phase}</p>
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-red-400">
+            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500" /> Live
+          </p>
+          <h1 className="page-title">{data.exam.title}</h1>
+          <p className="page-sub">{phase}</p>
         </div>
-        <p className="text-sm opacity-80">
-          Ready {count('ready')} · In exam {count('in_progress')} · Late {count('late_waiting')} ·
-          Submitted {count('submitted')} · Banned {count('banned')} · Not joined {count('not_joined')}
-        </p>
+      </div>
+      <div className="mb-6 grid grid-cols-3 gap-2 sm:grid-cols-6">
+        {([['ready', 'ready', 'text-sky-400'], ['in_progress', 'in exam', 'text-blue-400'], ['late_waiting', 'late', 'text-amber-400'],
+           ['submitted', 'submitted', 'text-green-400'], ['banned', 'removed', 'text-red-400'], ['not_joined', 'not joined', 'text-slate-400']] as const).map(([k, label, cls]) => (
+          <div key={k} className="stat py-3 text-center"><div className={`stat-value text-2xl ${cls}`}>{count(k)}</div><div className="stat-label">{label}</div></div>
+        ))}
       </div>
 
       {data.exam.status !== 'published' && (
         <p className="mb-4 text-sm text-amber-500">This exam is {data.exam.status}, so students cannot enter it.</p>
       )}
       {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
+
+      <ProctorLinks examId={id} />
 
       {/* The shared exam code */}
       <section className="mb-6 rounded-lg border p-4 text-center">
@@ -131,7 +143,7 @@ export default function LiveExam() {
             {now < new Date(data.examCode.expiresAt).getTime() ? (
               <p className="text-sm">
                 Works for <b>{mmss(new Date(data.examCode.expiresAt).getTime() - now)}</b> more.
-                <button onClick={() => navigator.clipboard.writeText(data.examCode!.code)} className="ml-3 underline">Copy</button>
+                <button onClick={() => copyText(data.examCode!.code)} className="ml-3 underline">Copy</button>
               </p>
             ) : (
               <p className="text-sm opacity-70">Expired. Students arriving now need a late code from you.</p>
@@ -169,7 +181,7 @@ export default function LiveExam() {
                           <b className="text-amber-500">⏸ Paused: left fullscreen at {time(s.lock.lockedAt)}</b>
                           <p>{s.lock.reason ? `Reason: ${s.lock.reason}` : 'Waiting for the student to write a reason…'}</p>
                           {s.lock.snapshotId && (
-                            <a href={`/api/teacher/snapshots/${s.lock.snapshotId}`} target="_blank" className="underline">Screen at that moment</a>
+                            <button type="button" onClick={() => openSecure(`/api/teacher/snapshots/${s.lock!.snapshotId}`)} className="underline">Screen at that moment</button>
                           )}
                           <span className="ml-3 inline-flex gap-3">
                             <button onClick={() => act('unlock', s, { approve: true })} className="auth-button px-2 py-0.5">Allow to continue</button>

@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { hashToken, logEvent, sessionCookie } from '@/utils/attempt';
+import { enforceRejoinLimit } from '@/utils/rejoin';
 
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -31,9 +32,10 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   try {
     const a = await loadAttempt(conn, req, id, user.id);
     if (!a) return bad('Not in this exam', 403);
+    const lim = await enforceRejoinLimit(conn, a);
     const [l]: any = await conn.execute(
       'SELECT id, status, reason FROM attempt_locks WHERE attempt_id = ? ORDER BY id DESC LIMIT 1', [a.id]);
-    return NextResponse.json({ lock: l[0] ?? null, attemptStatus: a.status });
+    return NextResponse.json({ lock: l[0] ?? null, attemptStatus: lim.banned ? 'banned' : a.status, rejoinCount: lim.count, rejoinMax: lim.max });
   } finally {
     await conn.end();
   }
@@ -54,6 +56,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   try {
     const a = await loadAttempt(conn, req, id, user.id);
     if (!a || a.status !== 'in_progress') return bad('Not in this exam', 403);
+    const lim = await enforceRejoinLimit(conn, a);
+    if (lim.banned) return NextResponse.json({ error: `You left the exam more than ${lim.max} times, so you cannot rejoin. Your teacher has been told.`, banned: true }, { status: 403 });
     const [l]: any = await conn.execute(
       `SELECT id FROM attempt_locks WHERE attempt_id = ? AND status IN ('waiting_reason', 'pending') ORDER BY id DESC LIMIT 1`, [a.id]);
     if (l.length === 0) return bad('Your exam is not paused', 409);
