@@ -15,7 +15,7 @@ import { getUserFromRequest } from '@/utils/auth';
 import { requireAdmin } from '@/utils/roles';
 import { audit } from '@/utils/audit';
 import { activateSubscription, getPlan, listPlans } from '@/utils/plans';
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 import crypto from 'crypto';
 import { isValidEmail, normalizeEmail } from '@/utils/email';
 import { newJoinCode, normalizeDomains } from '@/utils/schools';
@@ -78,7 +78,7 @@ export async function GET(req: NextRequest) {
 
 function notify(to: string | null | undefined, subject: string, text: string) {
   if (!to) return;
-  sendMail({ to, subject, text }).catch((e) => console.error('approvals: email failed', e));
+  runInBackground(() => sendMail({ to, subject, text }), 'approvals: email failed');
 }
 
 export async function PATCH(req: NextRequest) {

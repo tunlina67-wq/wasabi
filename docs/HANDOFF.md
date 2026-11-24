@@ -6,7 +6,7 @@ review evidence and mark. Individual teachers (Free / Pro plans) and schools (or
 students) both use it.
 
 Last updated: 2026-11-24. Everything below was built and type-checked; **most of it has not been clicked through in a
-browser**, so expect small UI issues. All work is **uncommitted** (git has only the baseline commit).
+browser**, so expect small UI issues. All work is committed ("WASABI exam system"). The demo build is the `prototype` branch (`PROTOTYPE_MODE=1`, see README).
 
 ---
 
@@ -16,7 +16,7 @@ browser**, so expect small UI issues. All work is **uncommitted** (git has only 
 |---|---|
 | Stack | Next.js 16 App Router (route handlers in `app/api/**/route.ts`), React 19 client pages, Tailwind v4, `mysql2` to **TiDB** (MySQL-compatible), bcryptjs, jsonwebtoken, nodemailer (SMTP_*), mammoth (Word import in the browser) |
 | Env (`.env.local`) | TIDB_HOST/PORT/USER/PASSWORD/DATABASE, JWT_SECRET, SMTP_HOST/PORT/USER/PASS/FROM. Production also needs **APP_URL** (emailed links; throws without it), optional **NEXT_PUBLIC_SITE_URL** (copied links), and **HTTPS** (secure cookies) |
-| Database changes | Numbered SQL files in `db/migrations/000…023`. **All 000–023 have been run.** Additive migrations are run as part of finishing a feature (a small node runner: reads `.env.local`, splits statements, runs them; strips `USE` lines). Ask before anything destructive |
+| Database changes | Numbered SQL files in `db/migrations/000…030`, run with `npm run migrate` (`--all` for a new, empty database). Check which ones a database already has before running more. Additive migrations are run as part of finishing a feature (a small node runner: reads `.env.local`, splits statements, runs them; strips `USE` lines). Ask before anything destructive |
 | TiDB quirks | No subqueries inside `JOIN … ON`. `LIKE … ESCAPE '!'` (a backslash ESCAPE fails). Subqueries in WHERE / SELECT are fine. `UPDATE … LIMIT` works |
 | Sessions | **Per tab**: each tab has an id in sessionStorage sent as `X-Tab-Id` (`utils/tabSession.ts` patches `fetch`); cookie `sid_<tab>`. A pasted link / new tab must log in. Duplicated tabs now get a fresh id (localStorage claim + heartbeat). Server restart logs everyone out (boot id). 2-step login with emailed codes; "remember this device" 30 days (`utils/trustedDevice.ts`) |
 | Login gate | `components/AuthGate.tsx` guards `/student`, `/teacher`, `/admin`. Public: `/`, `/login`, `/signup`, `/join/[code]`, `/t/[id]`, `/proctor/[token]`. On a 403 it re-checks `/api/me` and reloads if the tab's account changed |
@@ -119,7 +119,7 @@ browser**, so expect small UI issues. All work is **uncommitted** (git has only 
 
 ## 3. Not done / open questions (start here)
 
-1. **Commit the work.** ~180 changed files are uncommitted. Branch first, then commit in logical pieces.
+1. ~~Commit the work.~~ Done.
 2. **Browser testing.** Most features were only type-checked and query-tested on TiDB. Walk through: teacher creates
    course + term + sections → invite link / list / teacher ID join → exam with sets + section versions → test run →
    publish → student takes it (Light and Full) → results → marking → downloads.

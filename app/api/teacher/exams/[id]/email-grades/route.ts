@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { examAccess, isStaff } from '@/utils/access';
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 import { examTimes } from '@/utils/attempt';
 import { paperMaxOf } from '@/utils/grading';
 import { knownNameSql } from '@/utils/knownName';
@@ -51,10 +51,10 @@ export async function POST(req: NextRequest, { params }: Ctx) {
         `INSERT IGNORE INTO notifications (user_id, exam_id, type, title, body, link) VALUES (?, ?, 'grade_sent', ?, ?, ?)`,
         [r.student_id, id, `Your grade: ${exam.title}`, `${Number(r.score)} / ${Number(r.max)}`, `/student/exams/${id}/result`]);
       if (ins.affectedRows !== 1) { already++; continue; }
-      sendMail({
+      runInBackground(() => sendMail({
         to: r.email, subject: `Your grade: ${exam.title}`,
         text: `Hi ${r.name},\n\nYour score in "${exam.title}"${course ? ` (${course.code} – ${course.name})` : ''} is ${Number(r.score)} out of ${Number(r.max)}.\n\nYou can see the details on your WASABI result page.`,
-      }).catch((e) => console.error('grade email failed', e));
+      }), 'grade email failed');
       sent++;
     }
     return NextResponse.json({ ok: true, sent, waiting, already });

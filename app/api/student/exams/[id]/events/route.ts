@@ -60,7 +60,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
     for (const ev of events) {
       // unknown, or that check is switched off for this exam → not recorded
-      const j = judgeEvent(String(ev?.type), rules, warnings, quiet);
+      const j = judgeEvent(String(ev?.type), rules, warnings, quiet, isMode(attempt.mode) ? attempt.mode : 'light');
       if (!j) continue;
       const { level, counts } = j;
       if (counts) {

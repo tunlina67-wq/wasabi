@@ -12,9 +12,11 @@ import { normalizeEmail, isValidEmail, domainAcceptsMail } from '@/utils/email';
 import { issueVerificationCode } from '@/utils/emailVerification';
 import { getTabId } from '@/utils/auth';
 import { setChallengeCookie } from '@/utils/session';
+import { PROTOTYPE } from '@/utils/plans';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
-const SIGNUP_ROLES = ['student', 'teacher', 'admin'];
+// prototype: no admin requests from sign-up (the admin comes from scripts/seed.js)
+const SIGNUP_ROLES = PROTOTYPE ? ['student', 'teacher'] : ['student', 'teacher', 'admin'];
 
 export async function POST(request: Request) {
   const tab = getTabId(request);

@@ -63,6 +63,9 @@ export default function ExamEditor() {
   const router = useRouter();
   const [exam, setExam] = useState<Exam | null>(null);
   const [error, setError] = useState('');
+  // "Close" waits until the writing time is over (same deadline as the server: start + duration, at most the end time)
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setClock(Date.now()), 30_000); return () => clearInterval(t); }, []);
 
   // add-question form
   const [type, setType] = useState<QType>('mcq');
@@ -546,7 +549,20 @@ export default function ExamEditor() {
               <Link href={`/teacher/exams/${id}/live`} className="auth-button w-auto px-4">● Live view</Link>
               <Link href={`/teacher/exams/${id}/results`} className="btn">Results</Link>
               <button onClick={() => changeStatus('draft')} className="btn">Unpublish</button>
-              <button onClick={() => changeStatus('closed')} className="btn btn-danger">Close</button>
+              {(() => {
+                const start = exam.start_time ? new Date(exam.start_time).getTime() : null;
+                const byDuration = start === null ? null : start + exam.duration_minutes * 60_000;
+                const deadline = byDuration === null ? null
+                  : exam.end_time ? Math.min(byDuration, new Date(exam.end_time).getTime()) : byDuration;
+                const tooEarly = deadline !== null && clock < deadline;
+                return (
+                  <button onClick={() => changeStatus('closed')} disabled={tooEarly}
+                    className="btn btn-danger disabled:cursor-not-allowed disabled:opacity-50"
+                    title={tooEarly ? `Students may still be writing. You can close the exam after ${new Date(deadline).toLocaleString()}.` : 'Close the exam'}>
+                    Close
+                  </button>
+                );
+              })()}
             </>
           )}
           {exam.status === 'closed' && (

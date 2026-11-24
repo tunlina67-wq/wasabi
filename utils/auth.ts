@@ -24,10 +24,14 @@ const TAB_RE = /^[A-Za-z0-9_-]{16,64}$/;
 export const sessionCookieName = (tab: string) => `sid_${tab}`;
 export const challengeCookieName = (tab: string) => `pre_${tab}`;
 
-// kept on globalThis so a dev hot-reload does not log everyone out; a real restart makes a new one
+// kept on globalThis so a dev hot-reload does not log everyone out; a real restart makes a new one.
+// On Vercel (many short-lived instances) the deployment id is used instead: the same for every instance of one
+// deployment, so a new deploy logs everyone out (like a restart) but instances don't log each other's users out.
 export function bootId(): string {
   const g = globalThis as any;
-  if (!g.__wasabiBootId) g.__wasabiBootId = crypto.randomBytes(16).toString('hex');
+  if (!g.__wasabiBootId) {
+    g.__wasabiBootId = process.env.BOOT_ID || process.env.VERCEL_DEPLOYMENT_ID || crypto.randomBytes(16).toString('hex');
+  }
   return g.__wasabiBootId;
 }
 

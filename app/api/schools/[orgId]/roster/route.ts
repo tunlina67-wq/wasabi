@@ -19,7 +19,7 @@ import { addMember, membershipOf, seatsOf } from '@/utils/schools';
 import { audit } from '@/utils/audit';
 import { addStaff } from '@/utils/staff';
 import { appUrl } from '@/utils/invites';
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 
 // what a "role" cell may say → [role stored on the list, school admin?, teacher?]
 const ROLE_CELL: Record<string, ['student' | 'teacher' | 'admin' | 'admin_teacher', boolean, boolean]> = {
@@ -134,7 +134,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
     await audit(conn, { id: user.id, role: isAdmin ? 'school_admin' : 'teacher' }, 'school_roster_upload', { type: 'org', id: orgId },
       { rows: rows.length, joined: result.joined, created: result.created, invited: result.invited, preApproved: result.preApproved, skipped: result.skipped.length });
-    for (const m of mails) sendMail(m).catch((e) => console.error('roster invite email failed', e));
+    for (const m of mails) runInBackground(() => sendMail(m), 'roster invite email failed');
     return NextResponse.json({ ok: true, ...result });
   } finally {
     await conn.end();

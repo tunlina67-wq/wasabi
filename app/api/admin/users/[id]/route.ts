@@ -12,7 +12,7 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest, revokeUserSessions } from '@/utils/auth';
 import { requireAdmin, isRole } from '@/utils/roles';
 import { audit, AUDIT } from '@/utils/audit';
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -122,11 +122,11 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       if (approved) {
         // best effort: the approval is saved even if the email cannot be sent
         const a = approved;
-        sendMail({
+        runInBackground(() => sendMail({
           to: a.email,
           subject: 'Your Wasabi Exam account was approved',
           text: `Hi ${a.name},\n\nYour ${a.role} account has been approved. You can log in now.`,
-        }).catch((e) => console.error('admin: approval email failed', e));
+        }), 'admin: approval email failed');
       }
       const [after]: any = await conn.execute(
         `SELECT id, name, email, role, status, status_reason, status_changed_at, created_at, email_verified_at IS NOT NULL AS email_verified

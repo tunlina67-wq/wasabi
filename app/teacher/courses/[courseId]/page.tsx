@@ -756,7 +756,8 @@ async function downloadTermRecord(courseId: string, courseCode: string, b: Batch
     if (rows[k]) { rows[k].onList = true; if (!rows[k].no) rows[k].no = l.student_no ?? ''; }
     else rows[k] = { name: l.name, email: l.email, no: l.student_no ?? '', section: l.section ?? '', onList: true, joined: false, results: {} };
   }
-  const head = ['Section', 'Name', 'Email', 'Student ID', 'On the list', 'Joined', ...exams.map((e) => e.title), 'Total', 'Out of', '%'];
+  // (no "On the list" column: it was mostly "no" and confusing; listed students who never joined still appear, Joined = no)
+  const head = ['Section', 'Name', 'Email', 'Student ID', 'Joined', ...exams.map((e) => e.title), 'Total', 'Out of', '%'];
   const lines: (string | number | null)[][] = [head];
   for (const r of Object.values(rows).sort((x: any, y: any) => String(x.section).localeCompare(String(y.section)) || x.name.localeCompare(y.name))) {
     let total = 0, max = 0;
@@ -766,7 +767,7 @@ async function downloadTermRecord(courseId: string, courseCode: string, b: Batch
       total += Number(x.score); max += Number(x.max);
       return `${x.score} / ${x.max}${x.toMark ? ' (marking)' : ''}`;
     });
-    lines.push([r.section, r.name, r.email, r.no, r.onList ? 'yes' : 'no', r.joined ? 'yes' : 'no', ...cells,
+    lines.push([r.section, r.name, r.email, r.no, r.joined ? 'yes' : 'no', ...cells,
       max ? Math.round(total * 100) / 100 : '', max || '', max ? Math.round((total / max) * 1000) / 10 : '']);
   }
   downloadCsv(`term-record-${courseCode}-${b.name}.csv`, toCsv(lines));

@@ -3,6 +3,7 @@
 //   SMTP_HOST=smtp.gmail.com   SMTP_PORT=465   SMTP_USER=you@gmail.com   SMTP_PASS=<app password>   SMTP_FROM="Wasabi Exam <you@gmail.com>"
 // Without SMTP_HOST, development prints the email to the server console instead; production refuses to pretend.
 import nodemailer, { Transporter } from 'nodemailer';
+import { after } from 'next/server';
 
 let transporter: Transporter | null = null;
 
@@ -30,4 +31,12 @@ export async function sendMail(msg: { to: string; subject: string; text: string;
     throw new Error('Email sending is not configured (SMTP_HOST is missing)');
   }
   await t.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, ...msg });
+}
+
+// Email work that must not hold up the response. Inside a request it runs through Next's after(), so serverless
+// hosts (Vercel) keep the function alive until it finishes; a plain un-awaited promise would be frozen and lost there.
+// Outside a request (the reminder timer) after() throws, and the work just runs in the background as before.
+export function runInBackground(work: () => Promise<unknown>, label: string) {
+  const run = () => work().catch((e) => console.error(`${label}:`, e instanceof Error ? e.message : e));
+  try { after(run); } catch { void run(); }
 }

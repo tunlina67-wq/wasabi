@@ -2,7 +2,7 @@
 // Tell a user something: a notification on their dashboard AND (by default) the same message by email.
 // The email is sent in the background (a slow or missing mail server never slows the page or fails the action).
 // Not emailed: test accounts (…@wasabi-sandbox.invalid) and closed accounts.
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 
 export type Note = { type: string; title: string; body?: string | null; link?: string | null; examId?: string | null };
 
@@ -21,12 +21,12 @@ async function emailTo(conn: any, userIds: string[], n: Note) {
     `SELECT id, name, email, status FROM users WHERE id IN (${userIds.map(() => '?').join(',')})`, userIds);
   const list = users.filter((u: any) => u.email && !/\.invalid$/i.test(u.email) && u.status !== 'disabled' && u.status !== 'rejected');
   // in the background, one after another (gentle on the mail server)
-  void (async () => {
+  runInBackground(async () => {
     for (const u of list) {
       try { await sendMail({ to: u.email, subject: `WASABI · ${n.title}`, text: emailText(u.name, n) }); }
       catch (e) { console.warn('[notify] email not sent:', e instanceof Error ? e.message : e); }
     }
-  })();
+  }, '[notify]');
 }
 
 // one user. With an examId the same (user, exam, type) is only ever sent once.

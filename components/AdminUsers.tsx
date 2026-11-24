@@ -272,7 +272,6 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
           <h1 className="page-title">{TITLE[tab].title}</h1>
           <p className="page-sub">{TITLE[tab].sub}</p>
         </div>
-        <Link href="/admin/approvals" className="btn">Approvals →</Link>
       </div>
 
       {notice && <div role="alert" className={`rounded-lg border p-3 text-sm ${notice.ok ? 'text-green-500' : 'text-red-500'}`}>{notice.text}</div>}

@@ -11,7 +11,7 @@ import { isValidEmail, normalizeEmail } from '@/utils/email';
 import { membershipOf } from '@/utils/schools';
 import { addStaff } from '@/utils/staff';
 import { appUrl } from '@/utils/invites';
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 import { audit } from '@/utils/audit';
 
 type Ctx = { params: Promise<{ orgId: string }> };
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       await conn.rollback().catch(() => {});
       throw e;
     }
-    sendMail(r.mail).catch((e) => console.error('staff invite email failed', e));
+    runInBackground(() => sendMail(r.mail), 'staff invite email failed');
     return NextResponse.json({
       ok: true, isNew: r.isNew,
       message: r.isNew ? `Invitation sent to ${email}.` : r.invited ? `${email} already has an account: they were invited and join when they accept.` : `${email}'s roles were updated.`,

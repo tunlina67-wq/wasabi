@@ -6,7 +6,7 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { getPlan } from '@/utils/plans';
 import { membershipOf } from '@/utils/schools';
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 
 type Ctx = { params: Promise<{ orgId: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -41,9 +41,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const [[o]]: any = await conn.execute(`SELECT name FROM organizations WHERE id = ?`, [orgId]);
     const [admins]: any = await conn.execute(`SELECT email FROM users WHERE role = 'admin' AND status = 'active'`);
     for (const a of admins) {
-      sendMail({ to: a.email, subject: `${o.name} asks: ${type} (${plan.name})`,
-        text: `${o.name} sent a plan request: ${type}, ${plan.name}.${message ? `\n\n"${message}"` : ''}\n\nOpen Admin · Approvals to handle it.` })
-        .catch((e) => console.error('school request email failed', e));
+      runInBackground(() => sendMail({ to: a.email, subject: `${o.name} asks: ${type} (${plan.name})`,
+        text: `${o.name} sent a plan request: ${type}, ${plan.name}.${message ? `\n\n"${message}"` : ''}\n\nOpen Admin · Approvals to handle it.` }), 'school request email failed');
     }
     return NextResponse.json({ ok: true }, { status: 201 });
   } finally {

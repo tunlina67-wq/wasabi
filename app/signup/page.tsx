@@ -9,13 +9,11 @@ import PasswordInput from '@/components/PasswordInput';
 const ROLE_TITLE: Record<string, string> = {
   student: "Join as Student",
   teacher: "Join as Teacher",
-  admin: "Platform admin request",
 };
 
 const ROLE_HINT: Record<string, string> = {
   student: "Take exams in your courses and schools.",
-  teacher: "After signing up, verify your teacher account (card check + optional certificate) to start on the Free plan.",
-  admin: "Runs the whole platform. An existing platform admin must approve this.",
+  teacher: "Create courses and exams for your students.",
 };
 
 
@@ -29,7 +27,7 @@ export default function SignupPage() {
 }
 
 function SignupForm() {
-  // the start page links here as /signup?role=student|teacher|admin
+  // the start page links here as /signup?role=student|teacher (prototype: no admin sign-up, see scripts/seed.js)
   const roleParam = useSearchParams().get("role") ?? "";
   const [formData, setFormData] = useState({
     name: "",
@@ -125,7 +123,6 @@ function SignupForm() {
         <select name="role" value={formData.role} onChange={handleChange} className="auth-input" aria-label="Account type">
           <option value="student">Student</option>
           <option value="teacher">Individual teacher</option>
-          <option value="admin">Platform admin (needs approval)</option>
         </select>
         <button type="submit" disabled={loading} className="auth-button">
           {loading ? "Signing up..." : "Sign Up"}
@@ -133,9 +130,6 @@ function SignupForm() {
       </form>
       {error && <p className="text-red-500 text-sm mt-4">{error}</p>}
       <p className="text-gray-400 text-sm mt-4 text-center">
-        A school or organization? <Link href="/contact" className="auth-link">Contact our team</Link>
-      </p>
-      <p className="text-gray-400 text-sm mt-2 text-center">
         Already have an account?{" "}
         <Link href="/login" className="auth-link">Login here</Link>
       </p>

@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { normalizeTeacherCode } from '@/utils/teacherCode';
+import { PROTOTYPE } from '@/utils/plans';
 import { teacherCoursesForStudent } from '@/utils/courseJoin';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
     if (!t[0]) return bad('No teacher has this ID. Check it with your teacher.', 404);
     const courses = await teacherCoursesForStudent(conn, { id: t[0].id, name: t[0].name }, user.id);
     return NextResponse.json({
-      teacher: { name: t[0].name, code: t[0].public_code, verified: t[0].verification === 'approved' }, // no internal id
+      teacher: { name: t[0].name, code: t[0].public_code, verified: PROTOTYPE || t[0].verification === 'approved' }, // no internal id
       courses,
     });
   } finally {

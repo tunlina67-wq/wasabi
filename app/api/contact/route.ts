@@ -4,7 +4,7 @@
 import { NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { isValidEmail, normalizeEmail } from '@/utils/email';
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
@@ -58,13 +58,12 @@ export async function POST(request: Request) {
       '', message, '', 'Open Admin · Approvals to handle it.',
     ].filter((l, i) => l !== '' || i > 3).join('\n');
     for (const a of admins) {
-      sendMail({ to: a.email, subject: `New school enquiry #${ins.insertId}: ${schoolName}`, text: summary })
-        .catch((e) => console.error('contact: admin email failed', e));
+      runInBackground(() => sendMail({ to: a.email, subject: `New school enquiry #${ins.insertId}: ${schoolName}`, text: summary }), 'contact: admin email failed');
     }
-    sendMail({
+    runInBackground(() => sendMail({
       to: email, subject: 'We received your enquiry',
       text: `Hi ${contactName},\n\nThank you for your interest in WASABI for ${schoolName}. Our team will contact you to talk about your needs and the plan.\n\nFor your safety we will only set up the school after we have spoken with you.`,
-    }).catch((e) => console.error('contact: confirmation email failed', e));
+    }), 'contact: confirmation email failed');
 
     return NextResponse.json({ ok: true }, { status: 201 });
   } finally {

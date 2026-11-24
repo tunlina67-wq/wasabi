@@ -25,6 +25,11 @@ const UNLIMITED: Plan = {
   modes: ['light', 'open_book', 'notes', 'full'], advanced_rules: true, price_label: '',
 };
 
+// PROTOTYPE_MODE=1 (demo build): no card verification and no plan limits for teachers, so every exam mode
+// (camera, face, phone, voice checks) works straight after sign-up. Schools and payments are hidden (next.config.ts).
+export const PROTOTYPE = process.env.PROTOTYPE_MODE === '1';
+const PROTOTYPE_PLAN: Plan = { ...UNLIMITED, code: 'prototype', name: 'Prototype (everything on)' };
+
 export function toPlan(r: any): Plan {
   let modes = r.modes;
   if (typeof modes === 'string') { try { modes = JSON.parse(modes); } catch { modes = []; } }
@@ -123,12 +128,14 @@ export async function activateSubscription(conn: any, subId: number, adminId: st
 }
 
 export async function personalPlan(conn: any, userId: string) {
+  if (PROTOTYPE) return { plan: PROTOTYPE_PLAN, ends_at: null };
   const sub = await activeSubscription(conn, 'user', userId);
   if (sub) return { plan: sub.plan, ends_at: sub.ends_at };
   return { plan: (await getPlan(conn, 'teacher_free'))!, ends_at: null };
 }
 
 export async function verificationOf(conn: any, userId: string) {
+  if (PROTOTYPE) return { status: 'approved' };   // card check skipped in the prototype
   const [rows]: any = await conn.execute(
     `SELECT status, card_holder, card_brand, card_last4, card_exp, cert_name, cv_name, submitted_at, decided_at, reason, card_check
        FROM teacher_verifications WHERE user_id = ?`, [userId]);

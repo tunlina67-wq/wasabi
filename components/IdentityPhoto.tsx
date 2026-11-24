@@ -2,6 +2,7 @@
 // components/IdentityPhoto.tsx
 // Takes the identity photo: step 'join' (entering the waiting room) and step 'entry' (entering the exam room).
 import { useEffect, useRef, useState } from 'react';
+import { isBlank, measure, PICTURE_PROBLEM } from '@/utils/cameraPicture';
 
 type Props = { examId: string; step: 'join' | 'entry'; onDone: () => void };
 
@@ -15,13 +16,19 @@ export default function IdentityPhoto({ examId, step, onDone }: Props) {
   useEffect(() => {
     navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } })
       .then((s) => { streamRef.current = s; if (videoRef.current) videoRef.current.srcObject = s; })
-      .catch(() => setError('The camera could not start. Allow it in the address bar, then reload the page.'));
+      .catch((e) => setError(e?.name === 'NotFoundError'
+        ? 'No webcam was found on this computer. This exam needs a working webcam: use a computer with one, or ask your teacher.'
+        : 'The camera could not start. Allow it in the address bar, then reload the page.'));
     return () => streamRef.current?.getTracks().forEach((t) => t.stop()); // camera light off afterwards
   }, []);
 
   function take() {
     const v = videoRef.current;
-    if (!v || !v.videoWidth) return;
+    if (!v || !v.videoWidth) { setError(PICTURE_PROBLEM.no_frames); return; }
+    // a black / covered / virtual-camera picture can't prove who is taking the exam
+    const [mean, spread] = measure(v);
+    if (isBlank(mean, spread)) { setError(PICTURE_PROBLEM.blank); return; }
+    setError('');
     const canvas = document.createElement('canvas');
     canvas.width = 480;
     canvas.height = Math.round((v.videoHeight / v.videoWidth) * 480);

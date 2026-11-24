@@ -13,21 +13,18 @@ const NAV: Record<string, { href: string; label: string; match: RegExp }[]> = {
   student: [{ href: '/student/dashboard', label: 'My exams', match: /^\/student/ }],
   teacher: [
     { href: '/teacher/dashboard', label: 'Dashboard', match: /^\/teacher\/(dashboard|courses|exams|attempts)/ },
-    { href: '/teacher/account', label: 'Account & plan', match: /^\/teacher\/(account|school)/ },
   ],
   admin: [
     { href: '/admin', label: 'Overview', match: /^\/admin$/ },
     { href: '/admin/students', label: 'Students', match: /^\/admin\/(students|users)/ },
     { href: '/admin/teachers', label: 'Teachers', match: /^\/admin\/(teachers|admins)/ },
-    { href: '/admin/organizations', label: 'Organizations', match: /^\/admin\/organizations|^\/teacher\/school/ },
     { href: '/admin/courses', label: 'Courses', match: /^\/admin\/courses|^\/teacher\/(courses|exams|attempts)/ },
-    { href: '/admin/approvals', label: 'Approvals', match: /^\/admin\/approvals/ },
   ],
 };
+// Prototype: "Account & plan", "Organizations", "Approvals" and the "School admin" view are hidden (next.config.ts).
 
 const VIEWS = [
   { view: 'teacher', label: 'Teacher', hint: 'Dashboard, courses, exams, results' },
-  { view: 'school_admin', label: 'School admin', hint: 'WASABI Company: members, lists, courses' },
   { view: 'student', label: 'Student', hint: 'Join courses, take exams' },
 ] as const;
 

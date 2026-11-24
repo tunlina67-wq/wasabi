@@ -2,7 +2,7 @@
 // "Your plan ends soon" emails: 60, 30 and 7 days before the end, and once when it has ended (with the grace period).
 // Each reminder is sent once per plan (table plan_reminders). Skipped when a renewal is already arranged.
 // Runs from /api/cron/plan-reminders (call it daily) and, as a fallback, whenever a platform admin opens Approvals.
-import { sendMail } from '@/utils/mailer';
+import { sendMail, runInBackground } from '@/utils/mailer';
 import { GRACE_DAYS } from '@/utils/plans';
 
 const STEPS = [60, 30, 7];
@@ -50,7 +50,7 @@ export async function runPlanReminders(conn: any): Promise<number> {
       : `${what} ends on ${endText}. To keep everything running without a break, ask for a renewal`
         + `${s.owner_type === 'org' ? ' with "Request renewal" on the school page' : ' on the Account & plan page'}. A renewal starts when the current plan ends, so no paid time is lost.`;
     for (const r of await recipients(conn, s.owner_type, s.owner_id)) {
-      sendMail({ to: r.email, subject, text: `Hi ${r.name},\n\n${text}` }).catch((e) => console.error('plan reminder email failed', e));
+      runInBackground(() => sendMail({ to: r.email, subject, text: `Hi ${r.name},\n\n${text}` }), 'plan reminder email failed');
       sent++;
     }
   }

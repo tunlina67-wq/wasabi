@@ -1,8 +1,8 @@
 import Link from 'next/link';
 
 // The start page: what WASABI is, and one way in for each kind of user.
-// Student / teacher open sign-up with that role chosen. Organizations go to the enquiry form (/contact):
-// schools are checked and set up by the WASABI team, not by self sign-up.
+// Student / teacher open sign-up with that role chosen. (Prototype: the "Join as an Organization" card is removed;
+// schools are hidden while PROTOTYPE_MODE=1, see next.config.ts.)
 
 const FEATURES = [
   {
@@ -31,14 +31,7 @@ const JOIN = [
     href: '/signup?role=teacher',
     role: 'teacher',
     label: 'Join as Teacher',
-    text: 'Verify once, start free with light tests, and upgrade to Pro for full AI proctoring.',
-    primary: false,
-  },
-  {
-    href: '/contact',
-    role: 'organization',
-    label: 'Join as an Organization',
-    text: 'Your whole school on one plan (1, 2 or 3 years). Contact our team and we set it up with you.',
+    text: 'Create courses and exams with full AI proctoring.',
     primary: false,
   },
 ];
@@ -65,9 +58,9 @@ export default function Home() {
           ))}
         </ul>
 
-        {/* the three ways in */}
+        {/* the ways in */}
         <h2 className="mt-14 text-xl font-semibold text-white">Get started</h2>
-        <div className="mt-5 grid w-full gap-4 sm:grid-cols-3">
+        <div className="mt-5 grid w-full max-w-2xl gap-4 sm:grid-cols-2">
           {JOIN.map((j) => (
             <Link
               key={j.role}

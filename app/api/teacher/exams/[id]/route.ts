@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { parseExamDetails } from '@/utils/exam';
+import { examTimes } from '@/utils/attempt';
 import { setLabels } from '@/utils/question';
 import { isMode, resolveRules } from '@/utils/examRules';
 import { teachingAccess, checkModeAndRules } from '@/utils/plans';
@@ -77,7 +78,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     const acc = await examAccess(conn, user, id, 'write');
     if ('error' in acc) return acc.error;
     const [rows]: any = await conn.execute(
-      'SELECT status, start_time, set_count, mode, rules, is_practice, course_id, teacher_id FROM exams WHERE id = ?', [id]);
+      'SELECT status, start_time, end_time, duration_minutes, set_count, mode, rules, is_practice, course_id, teacher_id FROM exams WHERE id = ?', [id]);
     if (rows.length === 0) return bad('Exam not found', 404);
     const exam = rows[0];
 
@@ -87,6 +88,12 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       const allowed: Record<string, string[]> = { draft: ['published'], published: ['draft', 'closed'], closed: ['published'] };
       if (!allowed[exam.status]?.includes(body.status))
         return bad(`Cannot change from ${exam.status} to ${body.status}`, 409);
+      // closing cuts off everyone still writing: only once the writing time is over (everyone stops at the deadline)
+      if (body.status === 'closed' && exam.status === 'published') {
+        const t = examTimes(exam);
+        if (t && Date.now() < t.deadline.getTime())
+          return bad(`The exam can be closed after the writing time ends (${t.deadline.toISOString()}), so nobody is cut off.`, 409);
+      }
       if (body.status === 'published') {
         if (!exam.course_id && !exam.is_practice) return bad('Choose a course for this exam before publishing');
         const [[{ n }]]: any = await conn.execute('SELECT COUNT(*) AS n FROM questions WHERE exam_id = ?', [id]);

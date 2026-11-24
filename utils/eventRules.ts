@@ -6,15 +6,16 @@
 //   warn      YELLOW: stored as a 'warning' (becomes 'serious' once the exam's warning limit is passed)
 //   warnRule  the event only counts (red or yellow, as above) when this exam switch is on; otherwise it is a note
 //   (none)    BLUE / context: stored as a 'note'. Blue ones are shown to the teacher as "to check" (see violationReport.ts).
+//   fullOnly  'serious' is RED only in a Full serious exam; in Light / Open book / Notes it is a YELLOW warning
 // Anything not listed here is ignored, so a student can't invent event types.
-export type EventSpec = { rule: string; warn?: true; warnRule?: string; serious?: true; message?: string };
+export type EventSpec = { rule: string; warn?: true; warnRule?: string; serious?: true; fullOnly?: true; message?: string };
 export type EventLevel = 'note' | 'warning' | 'serious';
 
 export const KNOWN_EVENTS: Record<string, EventSpec> = {
   // ---- RED (serious) ----
   tab_hidden:           { rule: 'trackFocus', serious: true, warnRule: 'warnOnFocusLoss', message: 'You left the exam tab.' },
   focus_long:           { rule: 'trackFocus', serious: true, warnRule: 'warnOnFocusLoss', message: 'The exam window has been out of focus for over 30 seconds.' },
-  page_closed:          { rule: 'trackFocus', serious: true },
+  page_closed:          { rule: 'trackFocus', serious: true, fullOnly: true },   // a reload in a Light test is a warning
   alt_f4:               { rule: 'trackFocus', serious: true, message: 'Alt+F4 is not allowed.' },
   screen_share_stopped: { rule: 'screenSnapshots', serious: true, message: 'You stopped sharing your screen.' },
   camera_off:           { rule: 'requireCamera', serious: true, message: 'Your camera is off.' },
@@ -63,15 +64,17 @@ export const KNOWN_EVENTS: Record<string, EventSpec> = {
 
 // One event → its level, given the exam's switches and how many warnings came before it.
 // null = not recorded at all (unknown event, or its check is switched off).
-export function judgeEvent(type: string, rules: Record<string, unknown>, warningsBefore: number, quiet = false):
+// mode: the exam mode ('full' etc.); needed for fullOnly events (without it they stay serious).
+export function judgeEvent(type: string, rules: Record<string, unknown>, warningsBefore: number, quiet = false, mode?: string):
   { level: EventLevel; counts: boolean; message?: string } | null {
   const spec = KNOWN_EVENTS[type];
   if (!spec || !rules[spec.rule]) return null;
   const limit = Number(rules.warningsBeforeSerious ?? 3);
   const counts = (spec.warnRule ? Boolean(rules[spec.warnRule]) : true) && Boolean(spec.warn || spec.serious || spec.warnRule);
   if (!counts) return { level: 'note', counts: false };
+  const red = spec.serious && !(spec.fullOnly && mode !== undefined && mode !== 'full');
   // red is always serious; past the limit, every new warning is serious too
   // (a quiet exam, the Light test, has no warning limit: a warning stays a warning)
-  const level: EventLevel = spec.serious || (!quiet && warningsBefore + 1 > limit) ? 'serious' : 'warning';
+  const level: EventLevel = red || (!quiet && warningsBefore + 1 > limit) ? 'serious' : 'warning';
   return { level, counts: true, message: spec.message };
 }

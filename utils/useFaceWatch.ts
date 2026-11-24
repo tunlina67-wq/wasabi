@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { HeadPose, IdleSignals, sampleFromDetection, type FaceSample, type HeadReading } from './idleWatch';
 import { quietMediaPipeInfo } from './quietMediaPipe';
+import { isBlank } from './cameraPicture';
 import { NoFaceWatch, PhoneWatch, countFaces, toBox, PERSON_SCORE, PERSON_RECENT_MS, type Box, type FaceDet } from './detectionRules';
 
 type Report = (type: string, details?: Record<string, number | string>, now?: boolean) => void;
@@ -24,9 +25,6 @@ const OBJECT_SOURCES = [
 
 const CHECK_MS = 1000;        // look every second
 const COVERED_SECONDS = 5;    // camera covered this long → event (no face: see NO_FACE_SECONDS in detectionRules.ts)
-const DARK_LEVEL = 25;        // average brightness 0–255 below this = covered / lights off
-const FLAT_LEVEL = 7;         // picture almost one colour (a hand or paper on the lens) …
-const FLAT_MAX_BRIGHT = 110;  // … and not a bright white wall
 const CONFIRM = 2;            // several faces must be seen in 2 checks in a row
 const PHONE_SCORE = 0.25;      // the model must be at least this sure that an object is a phone
 const FACE_CONFIDENCE = 0.3;  // lower = finds more faces (turned, tilted, glasses); the default is 0.5
@@ -162,7 +160,7 @@ export function useFaceWatch(
 
       // 1) covered: very dark, OR a flat one-colour picture (hand / paper on the lens)
       const [mean, spread] = look(video);
-      const dark = opts.covered && (mean < DARK_LEVEL || (spread < FLAT_LEVEL && mean < FLAT_MAX_BRIGHT));
+      const dark = opts.covered && isBlank(mean, spread);   // levels shared with the entry checks
       if (dark) {
         if (!darkSince) darkSince = now;
         if (!darkReported && now - darkSince >= COVERED_SECONDS * 1000) {

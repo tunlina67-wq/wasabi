@@ -156,7 +156,7 @@ export default function TestRun() {
 
   const running = stage === 'taking';
   const quiet = exam?.mode === 'light'; // Light test: nothing shown to the student, no rejoin limit
-  const monitor = useExamMonitor(id, rules as unknown as Record<string, boolean | number> | null, running, undefined, true, quiet);
+  const monitor = useExamMonitor(id, rules as unknown as Record<string, boolean | number> | null, running, undefined, true, quiet, exam?.mode);
 
   // the clock
   useEffect(() => {

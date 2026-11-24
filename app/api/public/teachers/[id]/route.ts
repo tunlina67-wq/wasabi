@@ -10,6 +10,7 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { teacherCoursesForStudent } from '@/utils/courseJoin';
 import { normalizeTeacherCode } from '@/utils/teacherCode';
+import { PROTOTYPE } from '@/utils/plans';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const joinable = viewer?.role === 'student' ? await teacherCoursesForStudent(conn, { id: u[0].id, name: u[0].name }, viewer.id) : null;
     return NextResponse.json({
       // read-only and public-safe: no email, no internal account id, nothing that signs anyone in
-      teacher: { name: u[0].name, bio: u[0].bio, verified: u[0].verification === 'approved', since: u[0].created_at,
+      teacher: { name: u[0].name, bio: u[0].bio, verified: PROTOTYPE || u[0].verification === 'approved', since: u[0].created_at,
                  visibility: u[0].profile_visibility, code: u[0].public_code ?? null },
       courses: courses.filter((c: any) => c.invite),
       joinable,

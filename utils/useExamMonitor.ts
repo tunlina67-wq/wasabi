@@ -28,7 +28,8 @@ export type LoggedEvent = { type: string; level: EventLevel; at: number; details
 // preview = the teacher's test run: nothing is sent or stored; each event is judged in the browser
 // with the same table the server uses, and kept in `log` to show what a real exam would record.
 // quiet = the Light test: events are recorded but the student is never shown a warning (test run only; real exams: the server decides)
-export function useExamMonitor(examId: string, rules: Rules | null, active: boolean, owner?: string, preview = false, quiet = false) {
+// mode = the exam mode, so the test run judges mode-dependent events (page_closed) like the server does
+export function useExamMonitor(examId: string, rules: Rules | null, active: boolean, owner?: string, preview = false, quiet = false, mode?: string) {
   const queue = useRef<Ev[]>([]);
   const lastSent = useRef<Record<string, number>>({});
   const lastCompanion = useRef(0);   // when the last COMPANIONS event was reported
@@ -63,7 +64,7 @@ export function useExamMonitor(examId: string, rules: Rules | null, active: bool
       const msgs: string[] = [];
       let serious = false;
       for (const ev of batch) {
-        const j = judgeEvent(ev.type, r, previewWarnings.current, quiet);
+        const j = judgeEvent(ev.type, r, previewWarnings.current, quiet, mode);
         if (!j) continue;
         if (j.counts) { previewWarnings.current++; if (j.message && !quiet) msgs.push(j.message); if (j.level === 'serious') serious = true; }
         got.push({ type: ev.type, level: j.level, at: ev.at ?? Date.now(), details: ev.details });
@@ -109,7 +110,7 @@ export function useExamMonitor(examId: string, rules: Rules | null, active: bool
       queue.current.unshift(...batch);
       persist();
     }
-  }, [examId, persist, preview, quiet]);
+  }, [examId, persist, preview, quiet, mode]);
 
   const report = useCallback((type: string, details?: Ev['details'], now = false) => {
     const t = Date.now();
