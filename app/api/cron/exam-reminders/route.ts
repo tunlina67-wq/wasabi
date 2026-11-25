@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { sendExamReminders } from '@/utils/examReminders';
+import { closeOverdueAttempts } from '@/utils/overdue';
 
 function authorized(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -19,7 +20,8 @@ export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'Not allowed' }, { status: 401 });
   const conn = await getConnection();
   try {
-    return NextResponse.json({ ok: true, reminders: await sendExamReminders(conn) });
+    const handedIn = await closeOverdueAttempts(conn); // time is up: hand in attempts left open
+    return NextResponse.json({ ok: true, handedIn, reminders: await sendExamReminders(conn) });
   } finally {
     await conn.end();
   }

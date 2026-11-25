@@ -15,6 +15,7 @@ type Exam = {
   startTime: string | null; endTime: string | null; status: 'published' | 'closed';
   course: { id: string; code: string; name: string }; modeLabel: string; phoneAllowed: boolean; rulesOn: string[];
   space: string; school: string | null; light: boolean; myStatus: string | null;
+  grade: { score: number; max: number } | null; resultOpen: boolean;
 };
 type School = { id: string; name: string; status: string; studentNo: string | null; isStudent?: boolean };
 type Phase = 'unscheduled' | 'upcoming' | 'ready' | 'live' | 'ended' | 'closed';
@@ -290,7 +291,14 @@ export default function StudentDashboard() {
                       <span className={`badge ${e.myStatus === 'submitted' ? 'badge-ok' : e.myStatus === 'banned' ? 'badge-bad' : ''}`}>
                         {e.myStatus === 'submitted' ? 'Handed in' : e.myStatus === 'banned' ? 'Removed' : p === 'closed' ? 'Closed' : 'Missed'}
                       </span>
-                      {e.myStatus === 'submitted' && <Link href={`/student/exams/${e.id}/result`} className="btn px-2.5 py-0.5 text-xs">Result</Link>}
+                      {e.grade && (
+                        <span className="font-semibold tabular-nums" title="Your final grade">
+                          🎓 {e.grade.score}<span className="font-normal text-slate-500"> / {e.grade.max}</span>
+                        </span>
+                      )}
+                      {e.myStatus === 'submitted' && (e.resultOpen
+                        ? <Link href={`/student/exams/${e.id}/result`} className="btn px-2.5 py-0.5 text-xs">{e.grade ? 'Details' : 'Result'}</Link>
+                        : <span className="text-xs text-slate-500">grade not out yet</span>)}
                     </span>
                   </li>
                 ))}

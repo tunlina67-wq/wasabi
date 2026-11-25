@@ -6,6 +6,7 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 import { sendExamReminders } from '@/utils/examReminders';
+import { VISIBLE_NOTE_SQL } from '@/utils/gradeRelease';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
     const [notes]: any = await conn.execute(
       `SELECT n.id, n.type, n.title, n.body, n.link, n.read_at, n.created_at
          FROM notifications n LEFT JOIN exams e ON e.id = n.exam_id
-        WHERE n.user_id = ? AND (n.exam_id IS NULL OR e.status <> 'draft')
+        WHERE n.user_id = ? AND (n.exam_id IS NULL OR e.status <> 'draft') AND ${VISIBLE_NOTE_SQL}
         ORDER BY n.created_at DESC, n.id DESC LIMIT 40`, [user.id]);
     return NextResponse.json({ notifications: notes, ahead, unread: notes.filter((n: any) => !n.read_at).length },
       { headers: { 'Cache-Control': 'no-store' } });

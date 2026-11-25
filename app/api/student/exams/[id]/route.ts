@@ -20,6 +20,7 @@ import {
   newToken, hashToken, sessionCookie, MAX_CODE_FAILS,
 } from '@/utils/attempt';
 import { applyPractice } from '@/utils/practice';
+import { closeOverdueAttempts } from '@/utils/overdue';
 
 import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 type Ctx = { params: Promise<{ id: string }> };
@@ -90,6 +91,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const found = await loadExam(conn, id, user.id);
     if (!found) return bad('Exam not found', 404);
     const now = new Date();
+    await closeOverdueAttempts(conn, { studentId: user.id, examIds: [id] }); // time is up: hand it in, no way back in
     const attempt = await loadAttempt(conn, id, user.id);
     const exam = applyPractice(found, attempt, now);
     const t = examTimes(exam);
@@ -214,7 +216,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       }
       await logEvent(conn, attemptId, 'master_token', 'note', { before_start_min: Math.max(0, Math.round((t.start.getTime() - now.getTime()) / 60000)) });
       await logEvent(conn, attemptId, 'entered', 'note', { via: 'master_token' });
-      return startSession(conn, attemptId, id, now, { ok: true });
+      return await startSession(conn, attemptId, id, now, { ok: true });
     }
 
     if (!exam.rules.allowPhone && looksLikePhone(req)) {
@@ -237,7 +239,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       }
       if (exam.rules.honestyPledge) await logEvent(conn, attemptId, 'honesty_pledge', 'note');
       await logEvent(conn, attemptId, 'entered', 'note', { via: 'light_start' });
-      return startSession(conn, attemptId, id, now, { ok: true });
+      return await startSession(conn, attemptId, id, now, { ok: true });
     }
 
     // ---- join the waiting room ----
@@ -333,7 +335,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       await logEvent(conn, attempt.id, attempt.status === 'in_progress' ? 'reconnected' : 'entered', 'note', { via });
       if (needsConsent) await logEvent(conn, attempt.id, 'consent_given', 'note',
         { camera: Boolean(exam.rules.requireCamera), microphone: Boolean(exam.rules.voiceDetection) });
-      return startSession(conn, attempt.id, id, now, { ok: true, via });
+      return await startSession(conn, attempt.id, id, now, { ok: true, via });
     }
 
     // ---- continue an exam already started ----
@@ -346,7 +348,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
         return bad('You opened the exam in a different browser. Ask your teacher for a reconnect code.', 403);
       }
       await logEvent(conn, attempt.id, 'resumed_other_browser', 'note');
-      return startSession(conn, attempt.id, id, now, { ok: true });
+      return await startSession(conn, attempt.id, id, now, { ok: true });
     }
 
     return bad('Unknown action');

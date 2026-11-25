@@ -9,6 +9,7 @@ import { parseOrder, pickedOptions } from '@/utils/grading';
 import { isMode, resolveRules, MODE_LABEL } from '@/utils/examRules';
 import { buildReport } from '@/utils/violationReport';
 import { rejoinLimitFor } from '@/utils/rejoin';
+import { gradeShown } from '@/utils/gradeRelease';
 
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -27,7 +28,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         WHERE a.exam_id = ? AND a.student_id = ?`, [id, user.id]);
     const a = r[0];
     if (!a) return bad('No result found', 404);
-    if (!a.is_practice) return realExamResult(conn, a, user.id);
+    // await: otherwise `finally` closes the connection while realExamResult is still querying
+    if (!a.is_practice) return await realExamResult(conn, a, user.id);
     // a tester who was removed (rejoin limit) must be able to see what was recorded too
     if (a.status !== 'submitted' && a.status !== 'banned') return bad('Finish the practice exam first', 409);
 
@@ -81,20 +83,19 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   }
 }
 
-// A real exam: the student's own score, when the teacher's "show score" setting allows it.
+// A real exam: the student's own score.
+//   Once the teacher sends the grades to the dashboard it is always shown. Before that, the "show score" setting:
 //   immediate → right after submitting (the auto-marked part; paragraphs show "being marked")
-//   release   → after the teacher sends the grades
-//   never     → not shown
+//   release / never → not yet
 // No monitoring report here: that stays with the teacher.
 async function realExamResult(conn: any, a: any, userId: string) {
   if (a.status !== 'submitted') return bad('Your exam has not been submitted', 409);
   const mode = isMode(a.mode) ? a.mode : 'light';
   const rules = resolveRules(mode, a.rules);
-  if (rules.showScore === 'never') return bad('Your teacher does not show results for this exam on WASABI.', 403);
-  if (rules.showScore === 'release') {
-    const [g]: any = await conn.execute(
-      `SELECT 1 FROM notifications WHERE user_id = ? AND exam_id = ? AND type = 'grade_sent' LIMIT 1`, [userId, a.exam_id]);
-    if (!g.length) return bad('Your result is not out yet. Your teacher will send it when marking is done.', 409);
+  if (!(await gradeShown(conn, userId, a.exam_id)) && rules.showScore !== 'immediate') {
+    return bad(rules.showScore === 'never'
+      ? 'Your teacher does not show results for this exam on WASABI.'
+      : 'Your result is not out yet. Your teacher will send it when marking is done.', 409);
   }
 
   const ids = parseOrder(a.question_order)?.questions ?? [];

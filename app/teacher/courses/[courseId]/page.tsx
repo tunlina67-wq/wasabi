@@ -11,6 +11,7 @@ import { downloadCsv, toCsv } from '@/utils/csvExport';
 import { siteUrl } from '@/utils/siteUrl';
 import ShareLink from '@/components/ShareLink';
 import { MODE_LABEL, type ExamMode } from '@/utils/examRules';
+import { examPhase, PHASE_BADGE } from '@/utils/examPhase';
 
 type Batch = { id: string; name: string; starts_on: string | null; ends_on: string | null; status: 'planned' | 'active' | 'ended'; students: number; exams: number; listed?: number; record_downloaded_at?: string | null };
 type Section = { id: string; batch_id: string; name: string; students: number; teacher_id?: string | null; teacher_name?: string | null };
@@ -374,7 +375,7 @@ function CourseOverview({ course, go }: { course: Course; go: (t: Tab, form?: 'a
   const running = course.batches.find((b) => b.status === 'active') ?? null;
   const sections = running ? course.sections.filter((x) => x.batch_id === running.id) : [];
   const [now] = useState(() => Date.now());
-  const upcoming = course.exams.filter((e) => e.status === 'published' && (!e.end_time || new Date(e.end_time).getTime() > now)).length;
+  const upcoming = course.exams.filter((e) => ['upcoming', 'ongoing', 'unscheduled'].includes(examPhase(e, now))).length;
   const drafts = course.exams.filter((e) => e.status === 'draft').length;
   const tiles: { icon: string; title: string; text: string; onClick: () => void; badge?: string; hot?: boolean; primary?: boolean; hide?: boolean }[] = [
     { icon: '➕', title: 'Add exam', text: 'Create an exam for all sections or some, then add its questions.', onClick: () => go('exams', 'add'), primary: true, hide: !course.canTeach },
@@ -413,10 +414,18 @@ function CourseOverview({ course, go }: { course: Course; go: (t: Tab, form?: 'a
   );
 }
 
-const EXAM_STATUS: Record<string, string> = { draft: 'badge-warn', published: 'badge-ok', closed: '' };
 const when = (s: string | null) => (s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'time not set');
 
+// the clock for the Upcoming / Ongoing / Finished badges (moves on by itself)
+function useNow(everyMs = 30_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), everyMs); return () => clearInterval(t); }, [everyMs]);
+  return now;
+}
+
 function ExamRow({ e, sections, only = '' }: { e: CourseExam; sections: Section[]; only?: string }) {
+  const now = useNow();
+  const phase = PHASE_BADGE[examPhase(e, now)];
   const names = e.section_ids.map((id) => sections.find((x) => x.id === id)?.name).filter(Boolean) as string[];
   // with a section picked, Edit opens that section's paper (its own questions can be changed there)
   const onlyName = sections.find((x) => x.id === only)?.name;
@@ -430,7 +439,7 @@ function ExamRow({ e, sections, only = '' }: { e: CourseExam; sections: Section[
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="badge badge-info">{names.length ? `Section ${names.join(', ')}` : 'All sections'}</span>
         <span className="badge">{MODE_LABEL[e.mode as ExamMode] ?? e.mode}</span>
-        <span className={`badge ${EXAM_STATUS[e.status] ?? ''}`}>{e.status}</span>
+        <span className={`badge ${phase.cls}`} title={`Status: ${e.status}`}>{phase.text}</span>
         <Link href={editHref} className="btn px-2.5 py-0.5 text-xs">✏️ {onlyName && e.status === 'draft' ? `Edit for Section ${onlyName}` : 'Edit'}</Link>
         {e.status !== 'draft' && <Link href={`/teacher/exams/${e.id}/results`} className="btn px-2.5 py-0.5 text-xs">Results</Link>}
       </div>

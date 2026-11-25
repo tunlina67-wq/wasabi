@@ -4,15 +4,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { examTimes } from '@/utils/attempt';
-import { finalizeAttempt, paperMaxOf } from '@/utils/grading';
+import { paperMaxOf } from '@/utils/grading';
+import { closeOverdueAttempts } from '@/utils/overdue';
 import { purgeDownloadedPhotos } from '@/utils/photoRetention';
 import { setLabels } from '@/utils/question';
 
 import { isStaff, manageScope } from '@/utils/access';
 import { withKnownNames } from '@/utils/knownName';
+import { SHOWN_TYPES_SQL, EMAILED_TYPES_SQL } from '@/utils/gradeRelease';
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
-const GRACE_MS = 15000;
 
 export async function GET(req: NextRequest, { params }: Ctx) {
   const user = getUserFromRequest(req);
@@ -31,11 +32,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const t = examTimes(exam);
 
     // students who closed the browser and never came back: hand in what they saved, at the deadline
-    if (t && Date.now() > t.deadline.getTime() + GRACE_MS) {
-      const [open]: any = await conn.execute(
-        `SELECT id, question_order FROM exam_attempts WHERE exam_id = ? AND status = 'in_progress'`, [id]);
-      for (const a of open) await finalizeAttempt(conn, a, t.deadline, true);
-    }
+    await closeOverdueAttempts(conn, { examIds: [id] });
 
     // full marks per set (questions with no set count for every set)
     const [qs]: any = await conn.execute('SELECT points, question_set FROM questions WHERE exam_id = ?', [id]);
@@ -56,7 +53,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
                   AND aa.answer_text IS NOT NULL AND aa.answer_text <> '') AS to_mark,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'warning') AS warnings,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'serious') AS serious,
-              cs.student_id IS NULL AS left_course
+              cs.student_id IS NULL AS left_course,
+              EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.exam_id = a.exam_id AND n.type IN ${SHOWN_TYPES_SQL}) AS shown,
+              EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.exam_id = a.exam_id AND n.type IN ${EMAILED_TYPES_SQL}) AS emailed
          FROM users u
          LEFT JOIN course_students cs ON cs.course_id = ? AND cs.student_id = u.id
          LEFT JOIN exam_attempts a ON a.exam_id = ? AND a.student_id = u.id
@@ -78,6 +77,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         startedAt: r.started_at, submittedAt: r.submitted_at,
         // the final mark: questions + the teacher's plus / minus points, never below 0
         score: r.attempt_id ? Math.max(0, Math.round((Number(r.total) + Number(r.mark_adjust ?? 0)) * 100) / 100) : null,
+        marks: r.attempt_id ? Math.round(Number(r.total) * 100) / 100 : null, // the questions only, before plus / minus points
+        shown: !!Number(r.shown), emailed: !!Number(r.emailed),            // grade sent to the dashboard / by email
         adjust: r.mark_adjust == null ? 0 : Number(r.mark_adjust),
         maxScore: paperMax.get(r.attempt_id) ?? (r.question_set ? maxOf[r.question_set] ?? null : null),
         toMark: Number(r.to_mark ?? 0),

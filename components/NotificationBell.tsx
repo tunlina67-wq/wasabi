@@ -8,12 +8,12 @@ type Note = { id: number; type: string; title: string; body: string | null; link
 type Ahead = { id: string; title: string; code: string; school: string | null; startTime: string; endTime: string | null; durationMinutes: number; light: boolean };
 
 const ICON: Record<string, string> = {
-  exam_published: '📝', exam_reminder_day: '⏰', exam_reminder_soon: '⏳', grade_sent: '🎓',
+  exam_published: '📝', exam_reminder_day: '⏰', exam_reminder_soon: '⏳', grade_sent: '🎓', grade_published: '🎓',
   course_accepted: '✅', course_rejected: '✖️', course_moved: '↪️', course_removed: '🚪', section_changed: '🔀', course_assigned: '📚', auto_joined: '🤝', school_invite: '🏫', school_invite_yes: '✅', school_invite_no: '✖️', auto_section: '🔀', list_mismatch: '⚠️',
   school_accepted: '🏫', school_rejected: '✖️', school_removed: '🚪',
 };
 const iconOf = (t: string) => (t.startsWith('exam_time_') ? '📅' : ICON[t] ?? '🔔');
-const isExamNote = (t: string) => t.startsWith('exam_') || t === 'grade_sent';
+const isExamNote = (t: string) => t.startsWith('exam_') || t.startsWith('grade_');
 
 function countdown(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));

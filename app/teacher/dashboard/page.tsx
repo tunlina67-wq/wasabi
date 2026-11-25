@@ -8,6 +8,7 @@ import Link from 'next/link';
 import SectionPicker from '@/components/SectionPicker';
 import TeacherIdChip from '@/components/TeacherIdChip';
 import { MODE_LABEL, type ExamMode } from '@/utils/examRules';
+import { examPhase, PHASE_BADGE } from '@/utils/examPhase';
 
 type Exam = {
   id: string; title: string; status: 'draft' | 'published' | 'closed'; duration_minutes: number;
@@ -110,10 +111,18 @@ export default function TeacherDashboard() {
   const spaceCourses = courses.filter(inSpace);
   const shownCourses = spaceCourses.filter((c) => `${c.code} ${c.name} ${c.semester}`.toLowerCase().includes(courseSearch.toLowerCase()));
   const spaceExams = exams.filter(inSpace).filter((x) => !x.is_practice);
-  const [now] = useState(() => Date.now()); // fixed for this visit: "coming up" does not need to tick
+  // the clock for Upcoming / Ongoing / Finished (moves on by itself, so an exam changes list when its time comes)
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const phaseOf = (x: Exam) => examPhase(x, now);
+  const PHASE_ORDER = ['ongoing', 'upcoming', 'unscheduled'];
   const upcoming = spaceExams
-    .filter((x) => x.status === 'published' && (!x.end_time || new Date(x.end_time).getTime() > now))
-    .sort((a, b) => (a.start_time ?? '9').localeCompare(b.start_time ?? '9'));
+    .filter((x) => PHASE_ORDER.includes(phaseOf(x)))
+    .sort((a, b) => PHASE_ORDER.indexOf(phaseOf(a)) - PHASE_ORDER.indexOf(phaseOf(b))
+      || (a.start_time ?? '9').localeCompare(b.start_time ?? '9'));
+  const finished = spaceExams
+    .filter((x) => phaseOf(x) === 'finished')
+    .sort((a, b) => (b.start_time ?? '').localeCompare(a.start_time ?? ''));
   const drafts = spaceExams.filter((x) => x.status === 'draft');
 
   async function createCourse(e: React.FormEvent) {
@@ -141,9 +150,10 @@ export default function TeacherDashboard() {
         <Link href={`/teacher/exams/${x.id}`} className="font-medium text-slate-100 hover:text-blue-300">{x.title}</Link>
         <p className="text-xs text-slate-400">{x.course_code}{x.section_name ? ` · section ${x.section_name}` : ''} · {fmt(x.start_time)} · {x.duration_minutes} min</p>
       </div>
-      <span className="flex gap-1.5">
+      <span className="flex items-center gap-1.5">
         <span className="badge">{MODE_LABEL[x.mode]}</span>
-        <span className={`badge ${x.status === 'published' ? 'badge-ok' : x.status === 'draft' ? 'badge-warn' : ''}`}>{x.status}</span>
+        <span className={`badge ${PHASE_BADGE[phaseOf(x)].cls}`} title={`Status: ${x.status}`}>{PHASE_BADGE[phaseOf(x)].text}</span>
+        {phaseOf(x) === 'finished' && <Link href={`/teacher/exams/${x.id}/results`} className="btn px-2.5 py-0.5 text-xs">Results</Link>}
       </span>
     </li>
   );
@@ -268,7 +278,11 @@ export default function TeacherDashboard() {
         <section className="rounded-lg border p-0">
           <h2 className="border-b px-4 py-3 font-semibold">Coming up</h2>
           {upcoming.length ? <ul className="divide-y">{upcoming.slice(0, 6).map((x) => <ExamLine key={x.id} x={x} />)}</ul>
-            : <p className="px-4 py-6 text-sm text-slate-400">No published exams coming up.</p>}
+            : <p className="px-4 py-6 text-sm text-slate-400">No exams running or coming up.</p>}
+          {finished.length > 0 && (<>
+            <h3 className="border-y px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Recently finished</h3>
+            <ul className="divide-y">{finished.slice(0, 3).map((x) => <ExamLine key={x.id} x={x} />)}</ul>
+          </>)}
         </section>
         <section className="rounded-lg border p-0">
           <h2 className="border-b px-4 py-3 font-semibold">Drafts to finish</h2>

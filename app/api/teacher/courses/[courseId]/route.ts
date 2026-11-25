@@ -10,6 +10,7 @@ import { getUserFromRequest } from '@/utils/auth';
 import { courseAccess, isStaff } from '@/utils/access';
 import { audit } from '@/utils/audit';
 import { teachingAccess } from '@/utils/plans';
+import { closeOverdueAttempts } from '@/utils/overdue';
 
 const bad = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
 type Ctx = { params: Promise<{ courseId: string }> };
@@ -52,6 +53,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const [invites]: any = await conn.execute(
       `SELECT id, code, batch_id, section_id, auto_approve, active, expires_at, uses, created_at
          FROM course_invites WHERE course_id = ? ORDER BY created_at DESC`, [courseId]);
+    await closeOverdueAttempts(conn, { courseId }); // finished exams: nobody is left "in progress"
     const [exams]: any = await conn.execute(
       `SELECT e.id, e.title, e.status, e.mode, e.start_time, e.end_time, e.duration_minutes, e.batch_id, e.created_at,
               (SELECT GROUP_CONCAT(xs.section_id SEPARATOR ',') FROM exam_sections xs WHERE xs.exam_id = e.id) AS section_ids,
