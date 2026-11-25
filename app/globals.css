@@ -288,3 +288,145 @@ input[type="password"]::-ms-clear { display: none; }
   89% { transform: translateX(-3px) rotate(-1deg); }  92% { transform: translateX(3px) rotate(1deg); } 95% { transform: translateX(-1px); }
 }
 @media (prefers-reduced-motion: reduce) { .time-up { animation: none; } }
+
+
+/* ---------- student dashboard: the page tabs (a sliding pill), the practice button, empty states ---------- */
+.seg-tabs {
+  position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; max-width: 32rem;
+  padding: .3rem; border-radius: 1rem; border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .04), 0 12px 30px -20px rgb(0 0 0 / .9);
+}
+.seg-tabs-pill {
+  position: absolute; top: .3rem; bottom: .3rem; left: .3rem; width: calc((100% - .6rem) / 3); border-radius: .75rem;
+  background: linear-gradient(135deg, #3b82f6, #6366f1 60%, #8b5cf6);
+  box-shadow: 0 8px 22px -8px rgb(99 102 241 / .75), inset 0 1px 0 rgb(255 255 255 / .25);
+  transform: translateX(calc(var(--at) * 100%)); transition: transform .45s cubic-bezier(.2,.8,.2,1);
+}
+.seg-tab {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: .45rem;
+  padding: .6rem .75rem; border-radius: .75rem; font-size: .875rem; font-weight: 600; white-space: nowrap;
+  color: var(--muted); transition: color .25s;
+}
+.seg-tab:hover { color: var(--text); }
+.seg-tab[aria-selected="true"] { color: #fff; }
+.seg-tab svg { width: 1.05rem; height: 1.05rem; flex-shrink: 0; transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.seg-tab:hover svg, .seg-tab[aria-selected="true"] svg { transform: translateY(-1px) scale(1.08); }
+.seg-tab-count {
+  min-width: 1.25rem; padding: 0 .35rem; border-radius: 999px; font-size: .7rem; line-height: 1.25rem; text-align: center;
+  color: #052e16; background: #4ade80; box-shadow: 0 0 0 2px rgb(0 0 0 / .2);
+}
+@media (max-width: 420px) { .seg-tab { flex-direction: column; gap: .2rem; font-size: .75rem; } }
+
+.practice-btn {
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: .6rem;
+  padding: .45rem 1.1rem .45rem .45rem; border-radius: 999px; font-size: .875rem; font-weight: 600; color: #ede9fe;
+  border: 1px solid transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(135deg, #a855f7, #3b82f6, #22d3ee) border-box;
+  transition: transform .25s, box-shadow .25s, color .25s;
+}
+.practice-btn::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .14) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .9s ease;
+}
+.practice-btn:hover { transform: translateY(-2px); color: #fff; box-shadow: 0 12px 28px -12px rgb(168 85 247 / .7); }
+.practice-btn:hover::after { transform: translateX(120%); }
+.practice-btn-icon {
+  display: inline-flex; width: 2rem; height: 2rem; align-items: center; justify-content: center; border-radius: 999px; color: #fff;
+  background: linear-gradient(135deg, #a855f7, #3b82f6); box-shadow: 0 4px 12px -4px rgb(168 85 247 / .8);
+}
+.practice-btn-icon svg { width: 1rem; height: 1rem; transition: transform .4s cubic-bezier(.2,.8,.2,1); }
+.practice-btn:hover .practice-btn-icon svg { transform: rotate(-12deg) scale(1.1); }
+
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2rem 1.25rem; border-radius: 1rem;
+  border: 1px dashed var(--line-strong);
+  background: radial-gradient(ellipse at top, rgb(59 130 246 / .08), transparent 70%), var(--surface);
+}
+.empty-state-icon {
+  display: inline-flex; width: 3rem; height: 3rem; margin-bottom: .75rem; align-items: center; justify-content: center; border-radius: 1rem;
+  color: #93c5fd; background: rgb(59 130 246 / .12); border: 1px solid rgb(59 130 246 / .3);
+}
+.empty-state-icon svg { width: 1.4rem; height: 1.4rem; }
+@media (prefers-reduced-motion: reduce) { .seg-tabs-pill, .seg-tab svg, .practice-btn, .practice-btn::after { transition: none; } }
+
+
+/* ---------- grade book: folding term cards → exams → grade list ---------- */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s cubic-bezier(.2,.8,.2,1); }
+.fold > div { overflow: hidden; min-height: 0; }
+.fold[data-open="true"] { grid-template-rows: 1fr; }
+.term-card {
+  border-radius: 1rem; border: 1px solid var(--line); background: var(--surface); overflow: hidden;
+  transition: border-color .3s, box-shadow .3s; animation: exam-in .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 60ms);
+}
+.term-card[data-status="active"] { border-color: rgb(34 197 94 / .35); background: linear-gradient(135deg, rgb(34 197 94 / .07), var(--surface) 45%); }
+.term-card[data-status="ended"] { opacity: .92; }
+.term-card[data-open="true"] { box-shadow: 0 18px 40px -24px rgb(0 0 0 / .9); border-color: rgb(59 130 246 / .45); }
+.term-card-head { display: flex; width: 100%; align-items: center; gap: .75rem; padding: .9rem 1rem; transition: background .2s; }
+.term-card-head:hover { background: rgb(255 255 255 / .02); }
+.term-card-chevron {
+  display: inline-flex; width: 1.6rem; height: 1.6rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: .5rem;
+  font-size: 1.1rem; color: var(--muted); background: var(--surface-2); transition: transform .35s cubic-bezier(.2,.8,.2,1), color .2s;
+}
+.term-card[data-open="true"] > .term-card-head .term-card-chevron { transform: rotate(90deg); color: #93c5fd; }
+.grade-exam { border-radius: .75rem; border: 1px solid var(--line); background: var(--surface-2); transition: border-color .25s; }
+.grade-exam[data-open="true"] { border-color: rgb(59 130 246 / .5); }
+.grade-exam-head { display: flex; width: 100%; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .65rem .8rem; border-radius: .75rem; }
+.grade-exam-head:hover { background: rgb(255 255 255 / .025); }
+@media (prefers-reduced-motion: reduce) { .fold, .term-card, .term-card-chevron { transition: none; animation: none; } }
+
+
+/* two-part tabs (a course's Upcoming / Finished), and the grade pill */
+.seg-tabs-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 22rem; }
+.seg-tabs-2 .seg-tabs-pill { width: calc((100% - .6rem) / 2); }
+.seg-tab-num { min-width: 1.25rem; padding: 0 .35rem; border-radius: 999px; font-size: .7rem; line-height: 1.25rem; text-align: center; background: rgb(255 255 255 / .12); }
+.grade-pill {
+  display: inline-flex; align-items: baseline; gap: .3rem; padding: .15rem .65rem; border-radius: 999px; font-variant-numeric: tabular-nums;
+  color: #bbf7d0; background: rgb(34 197 94 / .12); border: 1px solid rgb(34 197 94 / .35);
+}
+.grade-pill b { font-size: 1rem; color: #fff; }
+
+
+/* ---------- exam card: the waiting room is open / the exam is open → flickering red edge + a shake now and then ---------- */
+.exam-card[data-urgent="true"] { animation: exam-in .55s cubic-bezier(.2,.8,.2,1) both, urgent-shake 3.2s ease-in-out infinite; animation-delay: calc(var(--i) * 80ms), 1s; }
+.exam-card[data-urgent="true"]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 2px hsl(0 90% 60% / .9), inset 0 0 30px hsl(0 90% 55% / .35);
+  animation: urgent-flicker 1.4s ease-in-out infinite;
+}
+@keyframes urgent-flicker { 0%, 100% { opacity: 1; } 45% { opacity: .25; } 55% { opacity: .9; } 65% { opacity: .35; } }
+@keyframes urgent-shake {
+  0%, 84%, 100% { translate: 0 0; rotate: 0deg; }
+  86% { translate: -4px 0; rotate: -.6deg; } 89% { translate: 4px 0; rotate: .6deg; }
+  92% { translate: -3px 0; rotate: -.4deg; } 95% { translate: 2px 0; rotate: .2deg; }
+}
+
+/* ---------- search fields (find a course / a teacher / a school) ---------- */
+.search-field {
+  display: flex; align-items: center; gap: .6rem; width: 100%; padding: 0 .4rem 0 .9rem; border-radius: .9rem;
+  border: 1px solid var(--line); background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .03); transition: border-color .25s, box-shadow .25s;
+}
+.search-field > svg { width: 1.15rem; height: 1.15rem; flex-shrink: 0; color: var(--muted); transition: color .25s, transform .3s; }
+.search-field input {
+  flex: 1; min-width: 0; padding: .8rem 0; background: transparent; border: 0; outline: none; color: var(--text); font-size: .95rem;
+}
+.search-field input::placeholder { color: rgb(148 163 184 / .6); }
+.search-field:hover { border-color: var(--line-strong); }
+.search-field:focus-within {
+  border-color: rgb(99 102 241 / .8);
+  box-shadow: 0 0 0 4px rgb(99 102 241 / .15), 0 10px 30px -14px rgb(99 102 241 / .6);
+}
+.search-field:focus-within > svg { color: #a5b4fc; transform: scale(1.1); }
+.search-field-clear { padding: .3rem .5rem; border-radius: .5rem; font-size: .75rem; color: var(--muted); }
+.search-field-clear:hover { color: var(--text); background: var(--surface-3); }
+.search-field-go {
+  padding: .45rem 1rem; border-radius: .65rem; font-size: .85rem; font-weight: 600; color: #fff;
+  background: linear-gradient(135deg, #3b82f6, #6366f1); box-shadow: 0 6px 16px -8px rgb(99 102 241 / .9);
+}
+.search-field-go:disabled { opacity: .4; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .exam-card[data-urgent="true"] { animation: none; }
+  .exam-card[data-urgent="true"]::after { animation: none; }
+}

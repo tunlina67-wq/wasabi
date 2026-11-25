@@ -22,6 +22,8 @@ const STATE: Record<string, { text: string; cls: string }> = {
   rejected: { text: 'Not accepted', cls: 'badge-bad' },
 };
 // for the "mine" cards: what is next in the course, and how many of its exams are done (from the dashboard)
+// what the dashboard needs to show one course on its own
+export type OpenCourse = { id: string; code: string; name: string; teacher: string | null; term: string | null; section: string | null; hue: number };
 export type CourseStats = { upcoming: number; done: number; next: { title: string; when: string } | null };
 // a steady colour per course, from its code
 const hueOf = (code: string) => [...code].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
@@ -31,7 +33,7 @@ const badge = (st: Course['state']) => (st && STATE[st] ? <span className={`badg
 
 // space: show only personal courses ('personal') or one school's (its id); none = all
 // findBy: fix the join view to one way of finding (course search / teacher ID); then its own switch is hidden
-export default function JoinCourse({ view, refreshKey = 0, onJoined, space, findBy, stats }: { view: 'mine' | 'requests' | 'join'; refreshKey?: number; onJoined?: () => void; space?: string; findBy?: 'course' | 'teacher'; stats?: Record<string, CourseStats> }) {
+export default function JoinCourse({ view, refreshKey = 0, onJoined, space, findBy, stats, onOpen }: { view: 'mine' | 'requests' | 'join'; refreshKey?: number; onJoined?: () => void; space?: string; findBy?: 'course' | 'teacher'; stats?: Record<string, CourseStats>; onOpen?: (c: OpenCourse) => void }) {
   const inSpace = (c: Course) => !space || (space === 'personal' ? !c.org_id : c.org_id === space);
   const [mine, setMine] = useState<Course[] | null>(null);
   const [q, setQ] = useState('');
@@ -151,7 +153,12 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
         {joined.map((c, i) => {
           const st = stats?.[c.id];
           return (
-            <article key={c.id} className="course-card" style={{ '--h': hueOf(c.code), '--i': i } as React.CSSProperties}>
+            <article key={c.id} className={`course-card ${onOpen ? 'cursor-pointer' : ''}`} style={{ '--h': hueOf(c.code), '--i': i } as React.CSSProperties}
+              {...(onOpen ? {
+                role: 'button', tabIndex: 0, 'aria-label': `Open ${c.code} – ${c.name}`,
+                onClick: () => onOpen({ id: c.id, code: c.code, name: c.name, teacher: c.teacher_name || null, term: c.term ?? null, section: c.section ?? null, hue: hueOf(c.code) }),
+                onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } },
+              } : {})}>
               {/* the coloured top: the course code, big */}
               <div className="course-card-top">
                 <span className="course-card-mark" aria-hidden>{c.code}</span>
@@ -174,7 +181,7 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
                     {st.next
                       ? <span className="min-w-0 truncate">⏭ Next: <b className="text-slate-200">{st.next.title}</b> · {st.next.when}</span>
                       : <span>No exam coming up</span>}
-                    <span className="ml-auto shrink-0">{st.done} done</span>
+                    <span className="ml-auto shrink-0">{st.done} done{onOpen && <span className="ml-2 text-blue-300">Open →</span>}</span>
                   </div>
                 )}
               </div>
@@ -199,11 +206,18 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
         <button type="button" aria-pressed={by === 'teacher'} onClick={() => { setBy('teacher'); setFound([]); setQ(''); }}>Teacher ID</button>
       </div>}
       {by === 'course' ? (
-        <input className="auth-input mt-0" placeholder="Course code or name, e.g. CS101" value={q} onChange={(e) => { setQ(e.target.value); setAnswered(null); if (e.target.value.trim().length < 2) setFound([]); }} aria-label="Find a course" />
+        <label className="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input placeholder="Course code or name, e.g. CS101" value={q} onChange={(e) => { setQ(e.target.value); setAnswered(null); if (e.target.value.trim().length < 2) setFound([]); }} aria-label="Find a course" />
+          {q && <button type="button" className="search-field-clear" aria-label="Clear" onClick={() => { setQ(''); setFound([]); }}>✕</button>}
+        </label>
       ) : (
         <>
-          <input className="auth-input mt-0 font-mono uppercase tracking-wider" placeholder="Teacher ID, e.g. T-7K3Q9M" value={tcode} maxLength={10}
-            onChange={(e) => { setTcode(e.target.value); setTeacher(null); setFound([]); setTError(''); }} aria-label="Teacher ID" />
+          <label className="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2.5" /><path d="M14 10h4M14 14h3" /></svg>
+            <input className="font-mono uppercase tracking-wider" placeholder="Teacher ID, e.g. T-7K3Q9M" value={tcode} maxLength={10}
+              onChange={(e) => { setTcode(e.target.value); setTeacher(null); setFound([]); setTError(''); }} aria-label="Teacher ID" />
+          </label>
           {tError && <p className="text-sm text-amber-300">{tError}</p>}
           {teacher && (
             <p className="text-sm">

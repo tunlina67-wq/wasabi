@@ -1,6 +1,7 @@
 // app/api/teacher/courses/[courseId]/grades/route.ts   — NEW file
 // GET ?batchId= → the course gradebook: every published / closed exam (columns) × every student (rows), with
 //   score, maximum, whether answers still need marking, and the number of warnings / serious events. The page turns it into CSV.
+//   Also the course's terms and sections, and the sections each exam is for (the Grades tab: term → exam → section).
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
@@ -24,13 +25,13 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     if ('error' in acc) return acc.error;
 
     const [exams]: any = await conn.execute(
-      `SELECT e.id, e.title, e.start_time, e.batch_id, e.section_id FROM exams e
+      `SELECT e.id, e.title, e.status, e.start_time, e.end_time, e.duration_minutes, e.batch_id, e.section_id FROM exams e
         WHERE e.course_id = ? AND e.is_practice = 0 AND e.status IN ('published', 'closed') ${batchId ? 'AND (e.batch_id = ? OR e.batch_id IS NULL)' : ''}
         ORDER BY e.start_time IS NULL, e.start_time, e.created_at`, batchId ? [courseId, batchId] : [courseId]);
     // current students, plus anyone who left the course but has an attempt in one of its exams (results are kept)
     const [students]: any = await conn.execute(
       `SELECT u.id, ${knownNameSql('?')} AS name, u.email, cs.batch_id, cs.section_id, s.name AS section, b.name AS batch, cs.student_id IS NULL AS left_course,
-              (SELECT r.student_no FROM course_join_requests r WHERE r.course_id = ? AND r.student_id = u.id LIMIT 1) AS student_no
+              COALESCE(NULLIF((SELECT r.student_no FROM course_join_requests r WHERE r.course_id = ? AND r.student_id = u.id LIMIT 1), ''), u.student_no) AS student_no
          FROM users u
          LEFT JOIN course_students cs ON cs.course_id = ? AND cs.student_id = u.id
          LEFT JOIN course_sections s ON s.id = cs.section_id LEFT JOIN course_batches b ON b.id = cs.batch_id
@@ -65,9 +66,28 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       }
     }
 
+    // terms (running first, then planned, then ended newest first) and their sections
+    const [batches]: any = await conn.execute(
+      `SELECT id, name, status, starts_on, ends_on FROM course_batches WHERE course_id = ?
+        ORDER BY FIELD(status, 'active', 'planned', 'ended'), COALESCE(starts_on, created_at) DESC`, [courseId]);
+    const [sections]: any = await conn.execute(
+      `SELECT s.id, s.name, s.batch_id FROM course_sections s JOIN course_batches b ON b.id = s.batch_id
+        WHERE b.course_id = ? ORDER BY s.name`, [courseId]);
+    const [xs]: any = examIds.length ? await conn.execute(
+      `SELECT exam_id, section_id FROM exam_sections WHERE exam_id IN (${examIds.map(() => '?').join(',')})`, examIds) : [[]];
+    const sectionsOf = new Map<string, string[]>();
+    for (const x of xs) (sectionsOf.get(x.exam_id) ?? sectionsOf.set(x.exam_id, []).get(x.exam_id)!).push(x.section_id);
+
     return NextResponse.json({
       course: { code: acc.course.code, name: acc.course.name },
-      exams: exams.map((e: any) => ({ id: e.id, title: e.title, startTime: e.start_time, batchId: e.batch_id, sectionId: e.section_id })),
+      batches: batches.map((b: any) => ({ id: b.id, name: b.name, status: b.status, startsOn: b.starts_on, endsOn: b.ends_on })),
+      sections: sections.map((s: any) => ({ id: s.id, name: s.name, batchId: s.batch_id })),
+      exams: exams.map((e: any) => ({
+        id: e.id, title: e.title, status: e.status, startTime: e.start_time, endTime: e.end_time, durationMinutes: Number(e.duration_minutes),
+        batchId: e.batch_id, sectionId: e.section_id,
+        // the sections the exam is for (none = every section of its term)
+        sectionIds: sectionsOf.get(e.id) ?? (e.section_id ? [e.section_id] : []),
+      })),
       students: students.map((s: any) => ({
         id: s.id, name: s.name, email: s.email, studentNo: s.student_no, batch: s.batch,
         section: Number(s.left_course) ? 'left the course' : s.section,

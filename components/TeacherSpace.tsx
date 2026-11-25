@@ -77,7 +77,7 @@ export function useTeacherSpace() {
 export function SpaceTabs({ space, schools, onPick }: { space: string; schools: TSchool[]; onPick: (s: string) => void }) {
   if (schools.length === 0) return null;
   return (
-    <nav className="mb-6 flex gap-1 overflow-x-auto border-b" aria-label="Where you teach">
+    <nav className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b" aria-label="Where you teach">
       {[{ id: 'personal', label: 'My own courses' }, ...schools.map((s) => ({ id: s.id, label: s.name }))].map((t) => (
         <button key={t.id} onClick={() => onPick(t.id)} aria-current={space === t.id ? 'page' : undefined}
           className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${space === t.id ? 'border-blue-500 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>

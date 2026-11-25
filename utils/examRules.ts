@@ -32,7 +32,7 @@ export type Rules = {
   warningsBeforeSerious: number;   // 1–10
   minMinutesBeforeSubmit: number;  // 0 = submit any time
   codeMinutes: number;             // how long the shared exam code works after the start (1–60)
-  lateSubmitMinutes: number;       // with allowLateSubmit: how long after the time is up papers can still be handed in (1–1440)
+  lateSubmitMinutes: number;       // with allowLateSubmit: how long after the time is up papers can still be handed in (1 minute – 7 days)
   showScore: ShowScore;
   cheatingNote: string;            // the teacher's own words on what counts as cheating (students read it before starting)
 };
@@ -40,7 +40,7 @@ type NumKey = 'warningsBeforeSerious' | 'minMinutesBeforeSubmit' | 'codeMinutes'
 export type BoolKey = Exclude<keyof Rules, NumKey | 'showScore' | 'cheatingNote'>;
 
 const NUM_RANGE: Record<NumKey, [number, number]> = {
-  warningsBeforeSerious: [1, 10], minMinutesBeforeSubmit: [0, 600], codeMinutes: [1, 60], lateSubmitMinutes: [1, 1440],
+  warningsBeforeSerious: [1, 10], minMinutesBeforeSubmit: [0, 600], codeMinutes: [1, 60], lateSubmitMinutes: [1, 10080],
 };
 
 const OFF: Rules = {

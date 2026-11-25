@@ -13,6 +13,7 @@ import ShareLink from '@/components/ShareLink';
 import { MODE_LABEL, PICKABLE_MODES, type ExamMode } from '@/utils/examRules';
 import { examPhase, PHASE_BADGE } from '@/utils/examPhase';
 import { followEnd } from '@/utils/localInput';
+import GradeBook from '@/components/GradeBook';
 
 type Batch = { id: string; name: string; starts_on: string | null; ends_on: string | null; status: 'planned' | 'active' | 'ended'; students: number; exams: number; listed?: number; record_downloaded_at?: string | null };
 type Section = { id: string; batch_id: string; name: string; students: number; teacher_id?: string | null; teacher_name?: string | null };
@@ -365,7 +366,7 @@ export default function CoursePage() {
       </section>
       </>}
 
-      {tab === 'grades' && <Gradebook courseId={courseId} course={course} />}
+      {tab === 'grades' && <GradeBook courseId={courseId} />}
     </main>
   );
 }
@@ -386,7 +387,7 @@ function CourseOverview({ course, go }: { course: Course; go: (t: Tab, form?: 'a
     { icon: '🧩', title: 'Terms & sections', text: running ? `Running: ${running.name} · sections ${sections.map((x) => x.name).join(', ') || 'none yet'}.` : 'No running term. Start one.', onClick: () => go('structure') },
     { icon: '🔗', title: 'Invite links', text: `${course.invites.filter((i) => i.active).length} active link(s). Make and share links.`, onClick: () => go('invites') },
     { icon: '📋', title: 'Student list', text: `${course.roster.listed} still to join. Upload who you expect (CSV).`, onClick: () => go('list') },
-    { icon: '📊', title: 'Grades', text: 'Download every exam’s scores and notes as CSV.', onClick: () => go('grades') },
+    { icon: '📊', title: 'Grades', text: 'Each term’s exams: grades per exam and section, as CSV.', onClick: () => go('grades') },
     { icon: '✏️', title: 'Edit course', text: 'Change the code, name, term or description, or delete the course.', onClick: () => go('settings', 'edit') },
   ];
   return (
@@ -1069,47 +1070,6 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
         );
       })()}
       {rows && rows.length === 0 && <p className="mt-3 text-sm text-slate-500">Nobody is waiting to join from your list. Upload a CSV above to add students you expect.</p>}
-    </section>
-  );
-}
-
-function Gradebook({ courseId, course }: { courseId: string; course: Course }) {
-  const [batchId, setBatchId] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function download() {
-    setBusy(true);
-    const r = await fetch(`/api/teacher/courses/${courseId}/grades${batchId ? `?batchId=${batchId}` : ''}`, { cache: 'no-store' });
-    setBusy(false);
-    if (!r.ok) return;
-    const g = await r.json();
-    const header = ['Name', 'Email', 'Student ID', 'Batch', 'Section'];
-    for (const e of g.exams) header.push(`${e.title} (score)`, `${e.title} (max)`, `${e.title} (notes)`);
-    const lines: (string | number | null)[][] = [header];
-    for (const s of g.students) {
-      const row: (string | number | null)[] = [s.name, s.email, s.studentNo, s.batch, s.section];
-      for (const e of g.exams) {
-        const x = s.results[e.id];
-        if (!x) { row.push('', '', 'not taken'); continue; }
-        const notes = [x.status !== 'submitted' ? x.status : '', x.toMark ? `${x.toMark} to mark` : '',
-          x.serious ? `${x.serious} serious` : '', x.warnings ? `${x.warnings} warnings` : '', x.review && x.review !== 'pending' ? `review: ${x.review}` : '']
-          .filter(Boolean).join('; ');
-        row.push(x.score, x.max, notes);
-      }
-      lines.push(row);
-    }
-    downloadCsv(`grades-${g.course.code}${batchId ? '-' + (course.batches.find((b) => b.id === batchId)?.name ?? '') : ''}.csv`, toCsv(lines));
-  }
-  return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-lg font-semibold">Grades</h2>
-      <p className="text-sm opacity-70">Every published exam with each student’s score, the maximum, and notes (answers to mark, warnings, review result). Violation reports per student are on each exam’s results page.</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <select className="auth-input max-w-56" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="Batch">
-          <option value="">All batches</option>
-          {course.batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-        <button disabled={busy} onClick={download} className="auth-button w-auto px-4">{busy ? 'Preparing…' : 'Download grades (CSV)'}</button>
-      </div>
     </section>
   );
 }

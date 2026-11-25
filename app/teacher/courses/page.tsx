@@ -57,6 +57,7 @@ export default function TeacherCourses() {
         </div>
         <span className="flex flex-wrap gap-2">
           <input className="auth-input mt-0 w-56" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses" />
+          <Link href={`/teacher/grades${t.spaceQuery}`} className="btn" title="Grades of every course: term → exam → section">🎓 Grades</Link>
           {t.canTeachHere && !adding && <button onClick={() => setAdding(true)} className="auth-button mt-0 w-auto px-4">+ New course</button>}
         </span>
       </div>

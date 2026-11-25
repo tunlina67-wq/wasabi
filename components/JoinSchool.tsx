@@ -99,9 +99,12 @@ export default function JoinSchool({ asTeacher = false, formOnly = false, onJoin
         {!picked ? (
           <>
             <form onSubmit={findNow} className="flex gap-2">
-              <input className="auth-input mt-0 flex-1" placeholder="School code (or school name)" value={q}
-                onChange={(e) => { setQ(e.target.value); setSearched(false); if (e.target.value.trim().length < 2) setFound([]); }} aria-label="School code or name" />
-              <button disabled={q.trim().length < 2} className="auth-button mt-0 w-auto px-4">Find</button>
+              <label className="search-field flex-1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 21h18M5 21V10l7-5 7 5v11" /><path d="M10 21v-5h4v5" /></svg>
+                <input placeholder="School code (or school name)" value={q}
+                  onChange={(e) => { setQ(e.target.value); setSearched(false); if (e.target.value.trim().length < 2) setFound([]); }} aria-label="School code or name" />
+                <button disabled={q.trim().length < 2} className="search-field-go">Find</button>
+              </label>
             </form>
             <p className="text-xs text-slate-400">Ask your school for its code. You apply, and a school admin approves you.</p>
             {found.length > 0 && (

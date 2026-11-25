@@ -18,7 +18,7 @@ const NAV: Record<string, { href: string; label: string; match: RegExp }[]> = {
     { href: '/admin', label: 'Overview', match: /^\/admin$/ },
     { href: '/admin/students', label: 'Students', match: /^\/admin\/(students|users)/ },
     { href: '/admin/teachers', label: 'Teachers', match: /^\/admin\/(teachers|admins)/ },
-    { href: '/admin/courses', label: 'Courses', match: /^\/admin\/courses|^\/teacher\/(courses|exams|attempts)/ },
+    { href: '/admin/courses', label: 'Courses', match: /^\/admin\/courses|^\/teacher\/(courses|exams|attempts|grades)/ },
   ],
 };
 // Prototype: "Account & plan", "Organizations", "Approvals" and the "School admin" view are hidden (next.config.ts).
