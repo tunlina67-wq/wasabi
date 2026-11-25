@@ -32,14 +32,15 @@ export type Rules = {
   warningsBeforeSerious: number;   // 1–10
   minMinutesBeforeSubmit: number;  // 0 = submit any time
   codeMinutes: number;             // how long the shared exam code works after the start (1–60)
+  lateSubmitMinutes: number;       // with allowLateSubmit: how long after the time is up papers can still be handed in (1–1440)
   showScore: ShowScore;
   cheatingNote: string;            // the teacher's own words on what counts as cheating (students read it before starting)
 };
-type NumKey = 'warningsBeforeSerious' | 'minMinutesBeforeSubmit' | 'codeMinutes';
+type NumKey = 'warningsBeforeSerious' | 'minMinutesBeforeSubmit' | 'codeMinutes' | 'lateSubmitMinutes';
 export type BoolKey = Exclude<keyof Rules, NumKey | 'showScore' | 'cheatingNote'>;
 
 const NUM_RANGE: Record<NumKey, [number, number]> = {
-  warningsBeforeSerious: [1, 10], minMinutesBeforeSubmit: [0, 600], codeMinutes: [1, 60],
+  warningsBeforeSerious: [1, 10], minMinutesBeforeSubmit: [0, 600], codeMinutes: [1, 60], lateSubmitMinutes: [1, 1440],
 };
 
 const OFF: Rules = {
@@ -53,7 +54,7 @@ const OFF: Rules = {
   detectPaste: false, trapWords: false, watermark: false, screenSnapshots: false, warnBeforeLeave: false,
   requireCamera: false, faceDetection: false, phoneDetection: false, cameraSnapshots: false, voiceDetection: false,
   honestyPledge: false, forwardOnly: false, hideCorrectAnswers: false,
-  warningsBeforeSerious: 3, minMinutesBeforeSubmit: 0, codeMinutes: 10, showScore: 'release', cheatingNote: '',
+  warningsBeforeSerious: 3, minMinutesBeforeSubmit: 0, codeMinutes: 10, lateSubmitMinutes: 30, showScore: 'release', cheatingNote: '',
 };
 
 // Switches that were removed: always off, also in exams saved before (they are no longer shown anywhere).

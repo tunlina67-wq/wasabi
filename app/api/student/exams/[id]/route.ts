@@ -193,7 +193,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
     if (!t) return bad('This exam has no start time yet', 409);
     // after the deadline only a student already writing may go back in, and only with late hand-ins allowed
-    if (now >= t.deadline && !(attempt?.status === 'in_progress' && exam.rules.allowLateSubmit && !exam.is_practice)) return bad('This exam has ended', 409);
+    const lateEnd = exam.rules.allowLateSubmit && !exam.is_practice ? t.deadline.getTime() + Number(exam.rules.lateSubmitMinutes ?? 30) * 60000 : 0;
+    if (now >= t.deadline && !(attempt?.status === 'in_progress' && now.getTime() < lateEnd)) return bad('This exam has ended', 409);
 
     // a school exam needs the school's plan (or its grace period) to START; a student already inside can always finish
     if (!exam.is_practice && attempt?.status !== 'in_progress') {

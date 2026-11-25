@@ -42,6 +42,14 @@ export function lateSubmitOn(e: { mode?: unknown; rules?: unknown; is_practice?:
   if (e.is_practice === true || Number(e.is_practice) === 1) return false;
   return Boolean(resolveRules(isMode(e.mode) ? e.mode : 'light', e.rules).allowLateSubmit);
 }
+// the end of the late hand-in period (deadline + rules.lateSubmitMinutes); null when late hand-ins are off
+export function lateUntil(e: Timed & { mode?: unknown; is_practice?: unknown }): Date | null {
+  const t = examTimes(e);
+  if (!t || !lateSubmitOn(e)) return null;
+  const mins = resolveRules(isMode(e.mode) ? e.mode : 'light', e.rules).lateSubmitMinutes;
+  return new Date(t.deadline.getTime() + mins * MIN);
+}
+
 // handed in after the deadline (a time-up hand-in is stamped at the deadline itself, so it is not late)
 export const LATE_SQL = (deadlineExpr: string) => `a.submitted_at > DATE_ADD(${deadlineExpr}, INTERVAL 1 SECOND)`;
 

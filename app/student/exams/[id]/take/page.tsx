@@ -20,7 +20,8 @@ type Q = {
 type Ans = { optionId?: string | null; optionIds?: string[] | null; text?: string | null };
 type Paper = {
   now: string; deadline: string;
-  lateSubmit?: boolean;          // time up → keep writing; handing in is marked late (until the teacher closes the exam)
+  lateSubmit?: boolean;          // time up → keep writing; handing in is marked late
+  lateUntil?: string | null;     // …until this moment (or the teacher closes the exam earlier): then it is handed in
   exam: { id: string; title: string; course: { code: string; name: string }; modeLabel: string; rules: Record<string, boolean | number> };
   isPractice: boolean;
   student: { name: string; email: string };
@@ -295,12 +296,15 @@ export default function TakeExam() {
   const now = tick + offset;
   const msLeft = paper ? new Date(paper.deadline).getTime() - now : 1;
   const timeUp = Boolean(paper?.lateSubmit) && msLeft <= 0; // writing after the deadline (handed in late)
+  const lateLeft = paper?.lateUntil ? new Date(paper.lateUntil).getTime() - now : null; // until the late period ends
 
   useEffect(() => {
     // late hand-ins allowed: the time running out does not hand the paper in (the student submits, marked late)
     if (paper && msLeft <= 0 && !finished.current && !paper.lateSubmit) submit(true);
+    // the late hand-in period is over: handed in as it is
+    if (paper && paper.lateSubmit && lateLeft !== null && lateLeft <= 0 && !finished.current) submit(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paper, msLeft <= 0]);
+  }, [paper, msLeft <= 0, lateLeft !== null && lateLeft <= 0]);
 
   if (done) {
     return (
@@ -502,6 +506,7 @@ export default function TakeExam() {
               <span className="time-up rounded-lg border border-red-500 px-3 py-1 text-center font-bold text-red-300" style={{ background: 'rgb(239 68 68 / 0.15)' }} role="alert">
                 <span className="block text-xs uppercase tracking-wide">⚠ Time is up</span>
                 <span className="block font-mono text-lg tabular-nums">+{clock(-msLeft)} late</span>
+                {lateLeft !== null && <span className="block text-[11px] font-semibold">hand-in closes in {clock(lateLeft)}</span>}
               </span>
             ) : (
               <span className={`rounded-lg border px-3 py-1 font-mono text-2xl font-bold tabular-nums ${msLeft < 5 * 60000 ? 'animate-pulse border-red-500/60 text-red-400' : ''}`}
@@ -515,7 +520,7 @@ export default function TakeExam() {
         </div>
         {timeUp && (
           <p className="mt-3 rounded-lg border border-red-500/60 px-3 py-2 text-sm text-red-200" style={{ background: 'rgb(239 68 68 / 0.12)' }}>
-            <b>Warning: time is up.</b> You can still finish and submit, but your exam will be marked <b>late</b>. Submit as soon as you can: when your teacher closes the exam, your answers are handed in as they are.
+            <b>Warning: time is up.</b> You can still finish and submit, but your exam will be marked <b>late</b>.{lateLeft !== null && <> Late hand-in closes in <b>{clock(lateLeft)}</b>.</>} Then (or when your teacher closes the exam earlier) your answers are handed in as they are.
           </p>
         )}
         <div className="mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-3)' }} aria-hidden>

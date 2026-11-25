@@ -1065,6 +1065,17 @@ Answer: Bangkok, Krung Thep
                       </label>
                     );
                   })}
+                  {/* late hand-in: how long after the time is up; then the exam closes by itself and open papers are handed in */}
+                  {RULE_GROUPS.find((g) => g.title === settingsPart)?.rules.some((r) => r.key === 'allowLateSubmit') && sRules.allowLateSubmit && !modeOffNote(sMode, 'allowLateSubmit') && (
+                    <label className="rounded-lg border border-blue-500/40 p-3 text-sm sm:col-span-2" style={{ background: 'rgb(59 130 246 / 0.05)' }}>
+                      <span className="text-slate-200">Late hand-in period (minutes after the time is up)</span>
+                      <input type="number" min={1} max={1440} className="auth-input w-32" value={sRules.lateSubmitMinutes}
+                        onChange={(e) => setSRules({ ...sRules, lateSubmitMinutes: Math.max(1, Math.min(1440, Math.round(Number(e.target.value) || 30))) })} />
+                      <span className="block text-xs text-slate-400">
+                        Students can still hand in for {sRules.lateSubmitMinutes} min (marked late). Then the exam closes by itself and every paper still open is handed in. You can also close it earlier from Results.
+                      </span>
+                    </label>
+                  )}
                   {settingsPart === 'Exam flow' && (
                     <div className="grid gap-3 rounded-lg border p-3 text-sm sm:col-span-2 sm:grid-cols-3">
                       <label><span className="text-slate-400">Students see their score</span>
@@ -1124,6 +1135,7 @@ Answer: Bangkok, Krung Thep
           <p className="mt-3 text-slate-400">
             Score shown: {SHOW_SCORE_LABEL[exam.rules.showScore] ?? '—'} · exam code works {exam.rules.codeMinutes} min
             {exam.rules.minMinutesBeforeSubmit > 0 ? ` · no submitting in the first ${exam.rules.minMinutesBeforeSubmit} min` : ''}
+            {exam.rules.allowLateSubmit ? ` · late hand-in for ${exam.rules.lateSubmitMinutes} min, then it closes` : ''}
           </p>
           <p className="mt-3 text-slate-500">Settings can only be changed while the exam is a draft.</p>
         </section>

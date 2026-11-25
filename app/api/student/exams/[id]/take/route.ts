@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { MODE_LABEL, isMode, resolveRules } from '@/utils/examRules';
-import { examTimes, hashToken, lateSubmitOn, logEvent, sessionCookie } from '@/utils/attempt';
+import { examTimes, hashToken, lateUntil, logEvent, sessionCookie } from '@/utils/attempt';
 import { assignPaper, finalizeAttempt, parseOrder, trapSentence, containsTrap, pickedOptions } from '@/utils/grading';
 import { applyPractice } from '@/utils/practice';
 
@@ -43,8 +43,13 @@ async function loadSession(conn: any, req: NextRequest, examId: string, studentI
     await finalizeAttempt(conn, attempt, new Date(), true);
     return { error: bad('Your teacher closed the exam. Your answers were handed in.', 409, { goTo: 'done' }) };
   }
-  // "Allow submitting after time is up": no cut-off at the deadline; the hand-in is marked late
-  return { exam, attempt, times: examTimes(exam)!, late: lateSubmitOn(exam) };
+  // "Allow submitting after time is up": no cut-off at the deadline but at the end of the late period; marked late
+  const until = lateUntil(exam);
+  if (until && Date.now() >= until.getTime() + GRACE_MS) {
+    await finalizeAttempt(conn, attempt, until, true);
+    return { error: bad('The late hand-in time is over. Your answers were handed in.', 409, { goTo: 'done' }) };
+  }
+  return { exam, attempt, times: examTimes(exam)!, late: Boolean(until), lateUntil: until };
 }
 
 export async function GET(req: NextRequest, { params }: Ctx) {
@@ -98,6 +103,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       now: now.toISOString(),
       deadline: times.deadline.toISOString(),
       lateSubmit: Boolean(s.late), // time up → keep writing, the hand-in is marked late
+      lateUntil: s.lateUntil ? s.lateUntil.toISOString() : null, // …until then (then it is handed in by itself)
       exam: {
         id: exam.id, title: exam.title,
         course: exam.course_code ? { code: exam.course_code, name: exam.course_name } : { code: 'PRACTICE', name: 'Practice exam' },
@@ -233,7 +239,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       }
     }
     // time up without late hand-ins: stamped at the deadline (on time); with them: the real time, so it shows as late
-    await finalizeAttempt(conn, s.attempt, late && !s.late ? s.times.deadline : now, late && !s.late);
+    await finalizeAttempt(conn, s.attempt, late && !s.late ? s.times.deadline : s.lateUntil && now > s.lateUntil ? s.lateUntil : now, late && !s.late);
     return NextResponse.json({ ok: true, late: late && s.late, practice: s.exam.is_practice, result: !s.exam.is_practice && rules.showScore === 'immediate' });
   } finally {
     await conn.end();
