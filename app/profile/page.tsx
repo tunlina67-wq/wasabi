@@ -3,17 +3,22 @@
 // Name, email (read-only), role; students: student ID (required: a student without one is sent here first, see
 // components/AuthGate.tsx); teachers: a short bio. And a password change.
 import { Suspense, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import PasswordInput from '@/components/PasswordInput';
 import { cleanStudentNo, STUDENT_NO_MAX } from '@/utils/studentNo';
 
-type Profile = { id: string; name: string; email: string; role: 'student' | 'teacher' | 'admin'; studentNo: string | null; bio: string | null; createdAt: string };
+type Profile = { id: string; name: string; email: string; role: 'student' | 'teacher' | 'admin'; studentNo: string | null; bio: string | null; createdAt: string; testAccount?: boolean };
 
 const ROLE_LABEL = { student: 'Student', teacher: 'Teacher', admin: 'Platform admin' } as const;
 const HOME = { student: '/student/dashboard', teacher: '/teacher/dashboard', admin: '/admin' } as const;
 
 function ProfilePage() {
-  const needId = useSearchParams().get('need') === 'studentNo';
+  const params = useSearchParams();
+  const router = useRouter();
+  const needId = params.get('need') === 'studentNo';
+  // two tabs: details, or the password change (kept in the address, so Back works)
+  const tab: 'details' | 'password' = params.get('tab') === 'password' && !needId ? 'password' : 'details';
+  const openTab = (t: 'details' | 'password') => router.replace(t === 'password' ? '/profile?tab=password' : '/profile', { scroll: false });
   const [p, setP] = useState<Profile | null>(null);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
@@ -89,7 +94,18 @@ function ProfilePage() {
         </p>
       )}
 
-      <form onSubmit={save} className="mt-6 space-y-4 rounded-xl border p-5" style={{ background: 'var(--surface)' }}>
+      {/* tabs (not while a student still has to add their ID) */}
+      {!missingId && (
+        <div className="mt-6 inline-flex gap-1 rounded-xl border p-1" role="tablist" aria-label="Profile" style={{ background: 'var(--surface)' }}>
+          {([['details', '👤 Details'], ['password', '🔒 Change password']] as const).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => openTab(k)}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab === k ? 'bg-blue-500/20 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'details' && (
+      <form onSubmit={save} className="mt-4 space-y-4 rounded-xl border p-5" style={{ background: 'var(--surface)' }} role="tabpanel">
         <h2 className="text-lg font-semibold">Details</h2>
         <label className="block"><span className="text-sm text-slate-400">Name</span>
           <input className="auth-input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={255} autoComplete="name" />
@@ -116,8 +132,14 @@ function ProfilePage() {
           {msg && <span className={`text-sm ${msg.ok ? 'text-green-300' : 'text-red-400'}`}>{msg.ok ? '✓ ' : ''}{msg.text}</span>}
         </div>
       </form>
+      )}
 
-      <form onSubmit={changePassword} className="mt-6 space-y-4 rounded-xl border p-5" style={{ background: 'var(--surface)' }}>
+      {tab === 'password' && (p.testAccount ? (
+        <p className="mt-4 rounded-xl border p-5 text-sm text-slate-400" style={{ background: 'var(--surface)' }} role="tabpanel">
+          🔑 This is a test account (View as). It has no password of its own: change your password from your admin account.
+        </p>
+      ) : (
+      <form onSubmit={changePassword} className="mt-4 space-y-4 rounded-xl border p-5" style={{ background: 'var(--surface)' }} role="tabpanel">
         <h2 className="text-lg font-semibold">Change password</h2>
         <PasswordInput name="current" placeholder="Current password" value={pw.current} required autoComplete="current-password"
           className="auth-input" onChange={(e) => setPw({ ...pw, current: e.target.value })} />
@@ -126,10 +148,11 @@ function ProfilePage() {
         <PasswordInput name="again" placeholder="New password again" value={pw.again} required minLength={8} autoComplete="new-password"
           className="auth-input" onChange={(e) => setPw({ ...pw, again: e.target.value })} />
         <div className="flex flex-wrap items-center gap-3">
-          <button disabled={pwBusy} className="btn">{pwBusy ? 'Changing…' : 'Change password'}</button>
+          <button disabled={pwBusy} className="auth-button mt-0 w-auto px-6">{pwBusy ? 'Changing…' : 'Change password'}</button>
           {pwMsg && <span className={`text-sm ${pwMsg.ok ? 'text-green-300' : 'text-red-400'}`}>{pwMsg.ok ? '✓ ' : ''}{pwMsg.text}</span>}
         </div>
       </form>
+      ))}
     </main>
   );
 }

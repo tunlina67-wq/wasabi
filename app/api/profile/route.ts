@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       id: u.id, name: u.name, email: u.email, role: u.role, studentNo: u.student_no ?? null,
       bio: u.role === 'teacher' ? u.bio ?? '' : null, createdAt: u.created_at,
+      testAccount: Boolean(user.actorId), // an admin's "View as" session: no password of its own
     }, { headers: { 'Cache-Control': 'no-store' } });
   } finally {
     await conn.end();
