@@ -20,6 +20,7 @@ type Q = {
 type Ans = { optionId?: string | null; optionIds?: string[] | null; text?: string | null };
 type Paper = {
   now: string; deadline: string;
+  lateSubmit?: boolean;          // time up → keep writing; handing in is marked late (until the teacher closes the exam)
   exam: { id: string; title: string; course: { code: string; name: string }; modeLabel: string; rules: Record<string, boolean | number> };
   isPractice: boolean;
   student: { name: string; email: string };
@@ -246,7 +247,7 @@ export default function TakeExam() {
         if (d.practice) setPracticeDone(true);
         if (d.result) setResultReady(true);
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-        setDone(auto ? 'Time is up. Your answers were submitted.' : 'Your exam has been submitted.');
+        setDone(auto ? 'Time is up. Your answers were submitted.' : d.late ? 'Your exam has been submitted (late).' : 'Your exam has been submitted.');
       } else if (!followGoTo(d)) { setError(d.error ?? 'Could not submit'); finished.current = false; }
     } catch {
       setError('Could not reach the server. Your answers are saved, so try Submit again.');
@@ -293,9 +294,11 @@ export default function TakeExam() {
 
   const now = tick + offset;
   const msLeft = paper ? new Date(paper.deadline).getTime() - now : 1;
+  const timeUp = Boolean(paper?.lateSubmit) && msLeft <= 0; // writing after the deadline (handed in late)
 
   useEffect(() => {
-    if (paper && msLeft <= 0 && !finished.current) submit(true);
+    // late hand-ins allowed: the time running out does not hand the paper in (the student submits, marked late)
+    if (paper && msLeft <= 0 && !finished.current && !paper.lateSubmit) submit(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paper, msLeft <= 0]);
 
@@ -495,14 +498,26 @@ export default function TakeExam() {
           <div className="flex items-center gap-3">
             <ExamToolButtons rules={paper.exam.rules} open={tool} onOpen={setTool} />
             <span className={`hidden text-xs sm:inline ${saveLabel.cls}`}>{saveLabel.text}</span>
-            <span className={`rounded-lg border px-3 py-1 font-mono text-2xl font-bold tabular-nums ${msLeft < 5 * 60000 ? 'animate-pulse border-red-500/60 text-red-400' : ''}`}
-              style={{ background: 'var(--surface-2)' }} aria-label="Time left">{clock(msLeft)}</span>
+            {timeUp ? (
+              <span className="time-up rounded-lg border border-red-500 px-3 py-1 text-center font-bold text-red-300" style={{ background: 'rgb(239 68 68 / 0.15)' }} role="alert">
+                <span className="block text-xs uppercase tracking-wide">⚠ Time is up</span>
+                <span className="block font-mono text-lg tabular-nums">+{clock(-msLeft)} late</span>
+              </span>
+            ) : (
+              <span className={`rounded-lg border px-3 py-1 font-mono text-2xl font-bold tabular-nums ${msLeft < 5 * 60000 ? 'animate-pulse border-red-500/60 text-red-400' : ''}`}
+                style={{ background: 'var(--surface-2)' }} aria-label="Time left">{clock(msLeft)}</span>
+            )}
             <button onClick={() => submit(false)} disabled={submitting || submitWait > 0} className="auth-button w-auto px-5"
               title={submitWait > 0 ? 'Submitting is not open yet' : undefined}>
               {submitting ? 'Submitting…' : submitWait > 0 ? `Submit in ${clock(submitWait)}` : 'Submit'}
             </button>
           </div>
         </div>
+        {timeUp && (
+          <p className="mt-3 rounded-lg border border-red-500/60 px-3 py-2 text-sm text-red-200" style={{ background: 'rgb(239 68 68 / 0.12)' }}>
+            <b>Warning: time is up.</b> You can still finish and submit, but your exam will be marked <b>late</b>. Submit as soon as you can: when your teacher closes the exam, your answers are handed in as they are.
+          </p>
+        )}
         <div className="mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-3)' }} aria-hidden>
           <div className="h-full rounded-full bg-green-500 transition-all" style={{ width: `${paper.questions.length ? (answeredCount / paper.questions.length) * 100 : 0}%` }} />
         </div>
@@ -601,7 +616,7 @@ export default function TakeExam() {
           <button onClick={() => setAskNext(true)} className="auth-button w-auto px-10 py-3 text-base">Next question →</button>
         ) : (
           <button onClick={() => submit(false)} disabled={submitting || submitWait > 0} className="auth-button w-auto px-10 py-3 text-base">
-            {submitting ? 'Submitting…' : submitWait > 0 ? `Submitting opens in ${clock(submitWait)}` : 'Submit exam'}
+            {submitting ? 'Submitting…' : submitWait > 0 ? `Submitting opens in ${clock(submitWait)}` : timeUp ? 'Submit exam (late)' : 'Submit exam'}
           </button>
         )}
         {forward && <p className="mt-2 text-xs text-slate-400">Question {pos! + 1} of {paper.questions.length} · one way: earlier questions are locked</p>}

@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
-import { examTimes } from '@/utils/attempt';
+import { examTimes, lateSubmitOn } from '@/utils/attempt';
 import { paperMaxOf } from '@/utils/grading';
 import { closeOverdueAttempts } from '@/utils/overdue';
 import { purgeDownloadedPhotos } from '@/utils/photoRetention';
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   try {
     const scope = manageScope(user);
     const [e]: any = await conn.execute(
-      `SELECT id, title, status, start_time, end_time, duration_minutes, set_count, course_id, batch_id, section_id
+      `SELECT id, title, status, start_time, end_time, duration_minutes, set_count, course_id, batch_id, section_id, mode, rules, is_practice
          FROM exams WHERE id = ? AND ${scope.sql}`, [id, ...scope.args]);
     if (e.length === 0) return bad('Exam not found', 404);
     const exam = e[0];
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
               a.mark_adjust,
               (SELECT COUNT(*) FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id
                 WHERE aa.attempt_id = a.id AND q.type = 'paragraph' AND aa.score IS NULL
-                  AND aa.answer_text IS NOT NULL AND aa.answer_text <> '') AS to_mark,
+                  AND TRIM(COALESCE(aa.answer_text, '')) <> '') AS to_mark,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'warning') AS warnings,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'serious') AS serious,
               ${COUNTER_SQL},
@@ -78,12 +78,14 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const paperMax = await paperMaxOf(conn, [id]); // each student's own paper (set + section)
     await purgeDownloadedPhotos(conn); // photos downloaded over a day ago
     return NextResponse.json({
-      exam: { id: exam.id, title: exam.title, status: exam.status },
+      exam: { id: exam.id, title: exam.title, status: exam.status, lateSubmit: lateSubmitOn(exam) },
       ended: t ? Date.now() > t.deadline.getTime() : false, // after this, a student who never started is absent
       students: rows.map((r: any) => ({
         studentId: r.student_id, name: r.name, email: r.email,
         attemptId: r.attempt_id, status: r.status ?? 'not_joined', set: r.question_set,
         startedAt: r.started_at, submittedAt: r.submitted_at,
+        // handed in after the deadline ("Allow submitting after time is up"); a time-up hand-in is stamped at the deadline
+        late: Boolean(t && r.submitted_at && new Date(r.submitted_at).getTime() > t.deadline.getTime() + 1000),
         // the final mark: questions + the teacher's plus / minus points, never below 0
         score: r.attempt_id ? Math.max(0, Math.round((Number(r.total) + Number(r.mark_adjust ?? 0)) * 100) / 100) : null,
         marks: r.attempt_id ? Math.round(Number(r.total) * 100) / 100 : null, // the questions only, before plus / minus points

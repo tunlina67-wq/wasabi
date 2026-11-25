@@ -43,12 +43,16 @@ export async function POST(req: NextRequest, { params }: Ctx) {
               GREATEST(0, (SELECT COALESCE(SUM(COALESCE(aa.score, aa.auto_score)), 0) FROM attempt_answers aa WHERE aa.attempt_id = a.id) + COALESCE(a.mark_adjust, 0)) AS score,
               (SELECT COUNT(*) FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id
                 WHERE aa.attempt_id = a.id AND q.type = 'paragraph' AND aa.score IS NULL
-                  AND aa.answer_text IS NOT NULL AND aa.answer_text <> '') AS to_mark,
+                  AND TRIM(COALESCE(aa.answer_text, '')) <> '') AS to_mark,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'warning') AS warnings,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'serious') AS serious
          FROM exam_attempts a JOIN users u ON u.id = a.student_id
         WHERE a.exam_id = ? AND a.status = 'submitted'`, [id]);
     if (rows.length === 0) return bad('Nobody handed in this exam');
+    // late hand-ins allowed: students still writing must hand in first (or the teacher closes the exam, which hands them in)
+    const [[{ writing }]]: any = await conn.execute(
+      `SELECT COUNT(*) AS writing FROM exam_attempts WHERE exam_id = ? AND status = 'in_progress'`, [id]);
+    if (Number(writing)) return bad(`Not ready yet: ${writing} student${Number(writing) === 1 ? ' is' : 's are'} still writing (late). Wait for them, or close the exam: that hands in their papers.`, 409);
 
     // every student must be marked first
     const needMark = rows.filter((r: any) => Number(r.to_mark) > 0).length;

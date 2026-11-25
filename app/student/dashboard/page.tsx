@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import JoinCourse from '@/components/JoinCourse';
+import JoinCourse, { type CourseStats } from '@/components/JoinCourse';
 import JoinSchool from '@/components/JoinSchool';
 
 type Exam = {
@@ -66,6 +66,7 @@ function urgencyHue(e: Exam, p: Phase, now: number): number | null {
 }
 // "Open now" / "Today" / "Tomorrow" / "In 5 days"
 function nearLabel(e: Exam, p: Phase, now: number) {
+  if (e.myStatus === 'in_progress' && (p === 'ended' || p === 'closed')) return 'Time is up: hand in now (late)';
   if (p === 'live' || e.myStatus === 'in_progress') return 'Open now';
   if (p === 'ready') return e.light ? 'Starts soon' : 'Waiting room open';
   if (!e.startTime) return 'Time not set';
@@ -83,7 +84,8 @@ function ExamCard({ e, p, now, i, z, open, onOpen }: { e: Exam; p: Phase; now: n
   const live = p === 'live' || e.myStatus === 'in_progress';
   const roomOpens = start ? start - READY_ROOM_MINUTES * 60000 : null;
   const left = live ? (end ? end - now : null) : start ? start - now : null;
-  const big = left === null ? '—' : left > 48 * 3_600_000 ? `${Math.round(left / 86_400_000)} days` : countdown(left);
+  const overdue = e.myStatus === 'in_progress' && p === 'ended'; // late hand-ins allowed, not handed in yet
+  const big = overdue ? 'LATE' : left === null ? '—' : left > 48 * 3_600_000 ? `${Math.round(left / 86_400_000)} days` : countdown(left);
   const style = { '--h': hue ?? 220, '--s': hue === null ? '15%' : '85%', '--i': i, zIndex: open ? 50 : z } as React.CSSProperties;
   return (
     <li className="exam-card" data-open={open} style={style} onMouseEnter={onOpen} onClick={onOpen} onFocus={onOpen}>
@@ -98,7 +100,7 @@ function ExamCard({ e, p, now, i, z, open, onOpen }: { e: Exam; p: Phase; now: n
           <p className="mt-0.5 text-sm text-slate-400">{when(e.startTime)} · {e.durationMinutes} min</p>
         </div>
         <div className="text-right">
-          <p className="text-[11px] uppercase tracking-wide text-slate-400">{live ? 'ends in' : start ? 'starts in' : ''}</p>
+          <p className="text-[11px] uppercase tracking-wide text-slate-400">{overdue ? 'time is up' : live ? 'ends in' : start ? 'starts in' : ''}</p>
           <p className="exam-card-time text-2xl font-bold tabular-nums">{big}</p>
         </div>
       </div>
@@ -147,6 +149,8 @@ function ExamDeck({ items, now }: { items: { e: Exam; p: Phase }[]; now: number 
   );
 }
 
+type View = 'exams' | 'past' | 'join';
+
 export default function StudentDashboard() {
   const router = useRouter();
   const [exams, setExams] = useState<Exam[]>([]);
@@ -156,12 +160,13 @@ export default function StudentDashboard() {
   const [practice, setPractice] = useState<{ id: string; title: string } | null>(null);
   const [schools, setSchools] = useState<School[]>([]);
   const [joinTab, setJoinTab] = useState<'course' | 'teacher' | 'school'>('course');
-  const [view, setView] = useState<'exams' | 'join'>(() => {
-    try { return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'join' ? 'join' : 'exams'; } catch { return 'exams'; }
+  // the page's tabs: what is coming (and my courses), past exams with grades, joining
+  const [view, setView] = useState<View>(() => {
+    try { const t = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null; return t === 'join' || t === 'past' ? t : 'exams'; } catch { return 'exams'; }
   });
-  const pickView = (v: 'exams' | 'join') => {
+  const pickView = (v: View) => {
     setView(v);
-    try { const u = new URL(window.location.href); if (v === 'join') u.searchParams.set('tab', 'join'); else u.searchParams.delete('tab'); window.history.replaceState(null, '', u); } catch { /* ignore */ }
+    try { const u = new URL(window.location.href); if (v !== 'exams') u.searchParams.set('tab', v); else u.searchParams.delete('tab'); window.history.replaceState(null, '', u); } catch { /* ignore */ }
   };
   const [joinedTick, setJoinedTick] = useState(0);
   const [space, setSpace] = useState<string>(() => {
@@ -209,10 +214,17 @@ export default function StudentDashboard() {
 
   const mine = exams.filter((e) => e.space === activeSpace).map((e) => ({ e, p: phaseOf(e, now) }));
   const order: Phase[] = ['live', 'ready', 'upcoming', 'unscheduled'];
-  const current = mine.filter((x) => order.includes(x.p) && !done(x.e)).sort((a, b) => order.indexOf(a.p) - order.indexOf(b.p)
+  // a paper still open after the time (late hand-ins allowed) stays here, on top, until it is handed in
+  const current = mine.filter((x) => (order.includes(x.p) || (x.e.myStatus === 'in_progress' && x.p === 'ended')) && !done(x.e)).sort((a, b) => order.indexOf(a.p) - order.indexOf(b.p)
     || (a.e.startTime ? new Date(a.e.startTime).getTime() : Infinity) - (b.e.startTime ? new Date(b.e.startTime).getTime() : Infinity));
   const past = mine.filter((x) => !current.includes(x)).sort((a, b) => (b.e.startTime ?? '').localeCompare(a.e.startTime ?? ''));
   const nothingYet = exams.length === 0;
+  const newGrades = exams.filter((e) => e.grade).length;
+  // per course: what is coming next and how many exams are done (for the course cards)
+  const courseStats: Record<string, CourseStats> = {};
+  for (const { e } of mine) courseStats[e.course.id] ??= { upcoming: 0, done: 0, next: null };
+  for (const { e } of current) { const st = courseStats[e.course.id]; st.upcoming++; if (!st.next) st.next = { title: e.title, when: e.startTime ? when(e.startTime) : 'time not set' }; }
+  for (const { e } of past) courseStats[e.course.id].done++;
   const countIn = (id: string) => exams.filter((e) => e.space === id && !done(e) && ['live', 'ready', 'upcoming'].includes(phaseOf(e, now))).length;
 
   return (
@@ -226,9 +238,12 @@ export default function StudentDashboard() {
       </div>
 
       <div className="mb-5 inline-flex gap-1 rounded-xl border p-1" role="tablist" aria-label="Page" style={{ background: 'var(--surface)' }}>
-        {([['exams', '📝 My exams'], ['join', '➕ Join & find']] as const).map(([k, label]) => (
+        {([['exams', '📝 My exams'], ['past', '🎓 Past exams'], ['join', '➕ Join & find']] as const).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={view === k} onClick={() => pickView(k)}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold ${view === k ? 'bg-blue-500/20 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
+            className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold ${view === k ? 'bg-blue-500/20 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>
+            {label}
+            {k === 'past' && newGrades > 0 && <span className="badge badge-ok" title="Grades you can see">{newGrades}</span>}
+          </button>
         ))}
       </div>
       {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
@@ -254,7 +269,7 @@ export default function StudentDashboard() {
         </div>
       )}
 
-      {view === 'exams' && <>
+      {view !== 'join' && <>
       {/* personal and school courses never mix: one tab each */}
       {tabs.length > 1 && (
         <div className="mb-5 flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Personal or school">
@@ -271,7 +286,7 @@ export default function StudentDashboard() {
           })}
         </div>
       )}
-      <div>
+      {view === 'exams' && (
         <div className="min-w-0 space-y-7">
           {nothingYet && !hideWelcome && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-blue-500/30 px-4 py-3 text-sm" style={{ background: 'rgb(37 99 235 / 0.08)' }}>
@@ -297,18 +312,24 @@ export default function StudentDashboard() {
 
           <section>
             <h2 className="mb-3 text-lg font-semibold">My courses</h2>
-            <JoinCourse view="mine" refreshKey={joinedTick} space={activeSpace} />
+            <JoinCourse view="mine" refreshKey={joinedTick} space={activeSpace} stats={courseStats} />
           </section>
+        </div>
+      )}
 
-          {past.length > 0 && (
+      {/* ---------- past exams, with my grades (their own tab) ---------- */}
+      {view === 'past' && (
+        past.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-400">No past exams{tabs.length > 1 ? ' here' : ''} yet. Exams you took appear here, with your grade once your teacher sends it.</p>
+        ) : (
             <section>
-              <h2 className="mb-3 text-lg font-semibold">Past exams</h2>
               <ul className="divide-y overflow-hidden rounded-xl border text-sm" style={{ background: 'var(--surface)' }}>
                 {past.map(({ e, p }) => (
                   <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                     <span className="min-w-0">
-                      <span className="text-slate-400">{e.course.code}</span> · <span className="font-medium">{e.title}</span>
-                      <span className="ml-2 text-xs text-slate-500">{when(e.startTime)}</span>
+                      <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{e.course.code} · {e.course.name}</span>
+                      <span className="block font-medium text-slate-100">{e.title}</span>
+                      <span className="block text-xs text-slate-500">{when(e.startTime)}</span>
                     </span>
                     <span className="flex items-center gap-2">
                       <span className={`badge ${e.myStatus === 'submitted' ? 'badge-ok' : e.myStatus === 'banned' ? 'badge-bad' : ''}`}>
@@ -327,10 +348,8 @@ export default function StudentDashboard() {
                 ))}
               </ul>
             </section>
-          )}
-        </div>
-
-      </div>
+        )
+      )}
       </>}
     </main>
   );

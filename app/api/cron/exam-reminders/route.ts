@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { sendExamReminders } from '@/utils/examReminders';
+import { sendExamPhaseNotes } from '@/utils/examPhaseNotes';
 import { closeOverdueAttempts } from '@/utils/overdue';
 
 function authorized(req: NextRequest) {
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
   const conn = await getConnection();
   try {
     const handedIn = await closeOverdueAttempts(conn); // time is up: hand in attempts left open
-    return NextResponse.json({ ok: true, handedIn, reminders: await sendExamReminders(conn) });
+    return NextResponse.json({ ok: true, handedIn, reminders: await sendExamReminders(conn), phaseNotes: await sendExamPhaseNotes(conn) });
   } finally {
     await conn.end();
   }

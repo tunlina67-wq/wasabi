@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
-import { RULE_GROUPS, type Rules } from '@/utils/examRules';
+import { RULE_GROUPS, isMode, resolveRules, type Rules } from '@/utils/examRules';
 
 export const READY_ROOM_MIN = 30; // ready room opens this long before the start
 export const EXAM_CODE_MIN = 10;  // the shared exam code works this long after the start
@@ -34,6 +34,16 @@ export function examTimes(e: Timed) {
     end,
   };
 }
+
+// "Allow submitting after time is up": the student keeps writing after the deadline, the hand-in is marked late, and
+// the attempt stays open until the student submits or the teacher closes the exam (closing hands in every open paper).
+// Never for the practice exam (its own timing).
+export function lateSubmitOn(e: { mode?: unknown; rules?: unknown; is_practice?: unknown }) {
+  if (e.is_practice === true || Number(e.is_practice) === 1) return false;
+  return Boolean(resolveRules(isMode(e.mode) ? e.mode : 'light', e.rules).allowLateSubmit);
+}
+// handed in after the deadline (a time-up hand-in is stamped at the deadline itself, so it is not late)
+export const LATE_SQL = (deadlineExpr: string) => `a.submitted_at > DATE_ADD(${deadlineExpr}, INTERVAL 1 SECOND)`;
 
 export const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 export const newToken = () => crypto.randomBytes(32).toString('hex');

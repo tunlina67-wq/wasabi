@@ -48,6 +48,9 @@ function detailText(e: Ev) {
   return '';
 }
 
+const TABS = ['answers', 'evidence', 'result'] as const;
+type Tab = (typeof TABS)[number];
+
 export default function AttemptReportPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const router = useRouter();
@@ -62,6 +65,15 @@ export default function AttemptReportPage() {
   const [big, setBig] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
   const [zipping, setZipping] = useState(false);
+  // one part at a time: answers, violations, final result (kept in the address, so a refresh stays on it)
+  const [tab, setTabState] = useState<Tab>(() => {
+    try { const t = new URLSearchParams(window.location.search).get('tab'); return (TABS as readonly string[]).includes(t ?? '') ? t as Tab : 'answers'; } catch { return 'answers'; }
+  });
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    try { const u = new URL(window.location.href); if (t === 'answers') u.searchParams.delete('tab'); else u.searchParams.set('tab', t); window.history.replaceState(null, '', u); } catch { /* ignore */ }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   async function load() {
     try {
@@ -103,7 +115,10 @@ export default function AttemptReportPage() {
   const adj = adjust.trim() === '' ? 0 : Number(adjust);
   const finalMark = Math.max(0, Math.round((qTotal + (Number.isFinite(adj) ? adj : 0)) * 100) / 100);
   const unsavedMarks = r.questions.some((q) => (marks[q.id] ?? '') !== (q.score == null ? '' : String(q.score)));
-  const toMark = r.questions.filter((q) => q.type === 'paragraph' && (marks[q.id] ?? '') === '' && q.answer?.text?.trim()).length;
+  // nothing answered → 0 by itself (no mark needed); only a written answer to a paragraph waits for the teacher
+  const answered = (q: Q) => Boolean(q.answer?.optionId || (q.answer?.optionIds ?? []).length || q.answer?.text?.trim());
+  const needsMark = (q: Q) => q.type === 'paragraph' && answered(q) && (marks[q.id] ?? '') === '';
+  const toMark = r.questions.filter(needsMark).length;
   const count = (lvl: Ev['level']) => r.events.filter((e) => e.level === lvl).length;
   const events = onlyImportant
     ? r.events.filter((e) => e.level === 'serious' || e.type.endsWith('_snapshot') || e.type === 'connection_lost') : r.events;
@@ -151,8 +166,24 @@ export default function AttemptReportPage() {
       {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
       {msg && <p className="mb-4 rounded-lg border border-green-600/50 bg-green-500/10 px-3 py-2 text-sm text-green-300">✓ {msg}</p>}
 
+      {/* ============ the three parts, as tabs ============ */}
+      <div className="sticky top-0 z-20 -mx-1 mb-5 border-b px-1 pt-1" style={{ background: 'var(--bg)' }}>
+        <nav className="flex gap-1 overflow-x-auto overflow-y-hidden" role="tablist" aria-label="Parts of the result">
+          {([
+            ['answers', '1 · Answers and marks', toMark > 0 ? <span className="badge badge-warn">{toMark} to mark</span> : <span className="badge">{qTotal}/{r.marks.max}</span>],
+            ['evidence', '2 · Violations and evidence', count('serious') > 0 ? <span className="badge badge-bad">{count('serious')} serious</span> : <span className="badge badge-ok">none</span>],
+            ['result', '3 · Final result', <span key="d" className="badge">{decision === 'pending' ? 'not reviewed' : decision}</span>],
+          ] as const).map(([k, label, extra]) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition ${tab === k ? 'border-blue-500 text-slate-100' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>
+              {label} {extra}
+            </button>
+          ))}
+        </nav>
+      </div>
+
       {/* ============ 1. answers and marks ============ */}
-      <section className="mb-8">
+      {tab === 'answers' && <section className="mb-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">1 · Answers and marks</h2>
           <span className="flex items-center gap-2 text-sm">
@@ -193,13 +224,17 @@ export default function AttemptReportPage() {
                 {q.type === 'fill_blank' && q.accepted && <p className="mb-2 text-xs text-green-400">Accepted: {q.accepted.join(', ')}</p>}
 
                 <div className="flex flex-wrap items-center gap-3 text-xs">
-                  {q.type !== 'paragraph' && (
+                  {!answered(q) ? (
+                    <span className="badge" title="Nothing was answered, so it counts as 0 by itself. You can still give marks.">No answer · automatic 0 / {q.points}</span>
+                  ) : q.type !== 'paragraph' ? (
                     <span className={q.autoScore != null && q.autoScore >= q.points ? 'text-green-400' : 'text-red-400'}>Automatic: {q.autoScore ?? 0} / {q.points}</span>
-                  )}
+                  ) : needsMark(q) ? (
+                    <span className="badge badge-warn">✎ Needs your mark</span>
+                  ) : null}
                   <label className="flex items-center gap-1">
                     {q.type === 'paragraph' ? 'Mark:' : 'Your mark:'}
                     <input type="number" min={0} max={q.points} step="any" disabled={!finished}
-                      className="auth-input mt-0 w-20 py-0.5" placeholder={q.type === 'paragraph' ? '—' : String(q.autoScore ?? 0)}
+                      className={`auth-input mt-0 w-20 py-0.5 ${needsMark(q) ? 'border-amber-500' : ''}`} placeholder={q.type === 'paragraph' && answered(q) ? '—' : String(q.autoScore ?? 0)}
                       value={marks[q.id] ?? ''} onChange={(e) => setMarks({ ...marks, [q.id]: e.target.value })} />
                     / {q.points}
                   </label>
@@ -210,10 +245,11 @@ export default function AttemptReportPage() {
             );
           })}
         </ol>
-      </section>
+        <div className="mt-5 flex justify-end"><button onClick={() => setTab('evidence')} className="btn">Next: Violations and evidence →</button></div>
+      </section>}
 
       {/* ============ 2. violations: evidence, timeline, pictures ============ */}
-      <section className="mb-8">
+      {tab === 'evidence' && <section className="mb-8">
         <h2 className="mb-3 text-lg font-semibold">2 · Violations and evidence</h2>
         <EvidenceReport report={r.report} onView={setBig} />
         <div className="grid gap-6 lg:grid-cols-2">
@@ -278,10 +314,14 @@ export default function AttemptReportPage() {
             )}
           </section>
         </div>
-      </section>
+        <div className="mt-5 flex justify-between">
+          <button onClick={() => setTab('answers')} className="btn">← Answers</button>
+          <button onClick={() => setTab('result')} className="btn">Next: Final result →</button>
+        </div>
+      </section>}
 
       {/* ============ 3. decision, plus / minus points, note, final mark ============ */}
-      <section className="mb-8 rounded-xl border p-5" style={{ background: 'var(--surface)' }}>
+      {tab === 'result' && <section className="mb-8 rounded-xl border p-5" style={{ background: 'var(--surface)' }}>
         <h2 className="mb-3 text-lg font-semibold">3 · Final result</h2>
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-4">
@@ -328,7 +368,7 @@ export default function AttemptReportPage() {
                 </tbody>
               </table>
               {toMark > 0 && <p className="mt-2 text-xs text-amber-300">{toMark} written answer{toMark === 1 ? '' : 's'} still to mark.</p>}
-              {unsavedMarks && <p className="mt-2 text-xs text-amber-300">Marks above are not saved yet: Save marks in part 1 (or below).</p>}
+              {unsavedMarks && <p className="mt-2 text-xs text-amber-300">Marks above are not saved yet: Save marks in Answers (or press Save final result).</p>}
             </div>
             {finished ? (
               <button className="auth-button" onClick={async () => {
@@ -340,7 +380,7 @@ export default function AttemptReportPage() {
             {r.next && <Link href={`/teacher/attempts/${r.next.id}`} className="btn w-full">Next student: {r.next.name} →</Link>}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* large snapshot */}
       {big && (

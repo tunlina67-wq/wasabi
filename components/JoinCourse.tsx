@@ -21,11 +21,17 @@ const STATE: Record<string, { text: string; cls: string }> = {
   pending: { text: 'Waiting for teacher', cls: 'badge-warn' },
   rejected: { text: 'Not accepted', cls: 'badge-bad' },
 };
+// for the "mine" cards: what is next in the course, and how many of its exams are done (from the dashboard)
+export type CourseStats = { upcoming: number; done: number; next: { title: string; when: string } | null };
+// a steady colour per course, from its code
+const hueOf = (code: string) => [...code].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+
 const badge = (st: Course['state']) => (st && STATE[st] ? <span className={`badge ${STATE[st].cls}`}>{STATE[st].text}</span> : null);
 
 // space: show only personal courses ('personal') or one school's (its id); none = all
 // findBy: fix the join view to one way of finding (course search / teacher ID); then its own switch is hidden
-export default function JoinCourse({ view, refreshKey = 0, onJoined, space, findBy }: { view: 'mine' | 'requests' | 'join'; refreshKey?: number; onJoined?: () => void; space?: string; findBy?: 'course' | 'teacher' }) {
+export default function JoinCourse({ view, refreshKey = 0, onJoined, space, findBy, stats }: { view: 'mine' | 'requests' | 'join'; refreshKey?: number; onJoined?: () => void; space?: string; findBy?: 'course' | 'teacher'; stats?: Record<string, CourseStats> }) {
   const inSpace = (c: Course) => !space || (space === 'personal' ? !c.org_id : c.org_id === space);
   const [mine, setMine] = useState<Course[] | null>(null);
   const [q, setQ] = useState('');
@@ -141,23 +147,40 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
       </p>
     );
     return (
-      <div className="grid gap-3 sm:grid-cols-2">
-        {joined.map((c) => (
-          <div key={c.id} className="rounded-xl border p-4" style={{ background: 'var(--surface)' }}>
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-blue-400">{c.code}</span>
-              {badge(c.state)}
-            </div>
-            <p className="mt-1 font-semibold text-slate-100">{c.name}</p>
-            <p className="mt-1 text-xs text-slate-400">{c.teacher_name}{c.school_name ? ` · ${c.school_name}` : ''}</p>
-            {(c.term || c.section) && (
-              <p className="mt-2 flex flex-wrap gap-1">
-                {c.term && <span className="badge">{c.term}</span>}
-                {c.section && <span className="badge badge-info">Section {c.section}</span>}
-              </p>
-            )}
-          </div>
-        ))}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {joined.map((c, i) => {
+          const st = stats?.[c.id];
+          return (
+            <article key={c.id} className="course-card" style={{ '--h': hueOf(c.code), '--i': i } as React.CSSProperties}>
+              {/* the coloured top: the course code, big */}
+              <div className="course-card-top">
+                <span className="course-card-mark" aria-hidden>{c.code}</span>
+                <span className="relative flex items-start justify-between gap-2">
+                  <span className="course-card-code">{c.code}</span>
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {c.term && <span className="course-chip">{c.term}</span>}
+                    {c.section && <span className="course-chip">Section {c.section}</span>}
+                  </span>
+                </span>
+                <h3 className="relative mt-3 text-lg font-bold leading-snug text-white">{c.name}</h3>
+              </div>
+              <div className="px-5 pb-4 pt-3">
+                <p className="flex items-center gap-2 text-sm text-slate-300">
+                  <span className="course-avatar" aria-hidden>{initials(c.teacher_name || '?')}</span>
+                  <span className="min-w-0 truncate">{c.teacher_name}{c.school_name ? <span className="text-slate-500"> · {c.school_name}</span> : null}</span>
+                </p>
+                {st && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs text-slate-400" style={{ borderColor: 'var(--line)' }}>
+                    {st.next
+                      ? <span className="min-w-0 truncate">⏭ Next: <b className="text-slate-200">{st.next.title}</b> · {st.next.when}</span>
+                      : <span>No exam coming up</span>}
+                    <span className="ml-auto shrink-0">{st.done} done</span>
+                  </div>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </div>
     );
   }

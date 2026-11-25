@@ -127,6 +127,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         durationMinutes: Number(exam.duration_minutes),
         phoneAllowed: Boolean(r.allowPhone),
         allowLateEntry: Boolean(r.allowLateEntry),
+        allowLateSubmit: Boolean(r.allowLateSubmit) && !exam.is_practice,
         reconnectCode: Boolean(r.reconnectCode),
         rulesOn: rulesSummary(r as any),
         // what counts as cheating here, and the teacher's own words (read before starting)
@@ -191,7 +192,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     }
 
     if (!t) return bad('This exam has no start time yet', 409);
-    if (now >= t.deadline) return bad('This exam has ended', 409);
+    // after the deadline only a student already writing may go back in, and only with late hand-ins allowed
+    if (now >= t.deadline && !(attempt?.status === 'in_progress' && exam.rules.allowLateSubmit && !exam.is_practice)) return bad('This exam has ended', 409);
 
     // a school exam needs the school's plan (or its grace period) to START; a student already inside can always finish
     if (!exam.is_practice && attempt?.status !== 'in_progress') {

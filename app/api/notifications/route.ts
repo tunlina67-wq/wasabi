@@ -1,11 +1,13 @@
 // app/api/notifications/route.ts — the bell in the top bar
 //   GET   → my newest notifications, and (students) the exams ahead for the countdowns; also sends due reminders
+//           and the "exam started" / "exam ended" notes
 //   PATCH { ids? } → mark mine read (all when no ids)
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 import { sendExamReminders } from '@/utils/examReminders';
+import { sendExamPhaseNotes } from '@/utils/examPhaseNotes';
 import { VISIBLE_NOTE_SQL } from '@/utils/gradeRelease';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -15,6 +17,8 @@ export async function GET(req: NextRequest) {
   if (!user) return bad('Not logged in', 401);
   const conn = await getConnection();
   try {
+    // "Started" / "Ended" for my exams (once each)
+    if (user.role === 'teacher' || user.role === 'student') await sendExamPhaseNotes(conn, user).catch((e) => console.warn('[phase notes]', e));
     let ahead: any[] = [];
     if (user.role === 'student') {
       await sendExamReminders(conn, user.id).catch(() => {}); // 24 h and 1 h before (web + email, once each)

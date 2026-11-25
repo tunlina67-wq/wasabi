@@ -9,6 +9,7 @@ import { appTime } from '@/utils/appTime';
 import { teachingAccess, checkModeAndRules } from '@/utils/plans';
 import { checkSections, setExamSections, examSectionChoices } from '@/utils/access';
 import { notifyMany } from '@/utils/notify';
+import { finalizeAttempt } from '@/utils/grading';
 
 import { EXAM_AUDIENCE_SQL, courseAccess, examAccess, isStaff } from '@/utils/access';
 import { audit } from '@/utils/audit';
@@ -122,6 +123,15 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       }
       await conn.execute('UPDATE exams SET status = ? WHERE id = ?', [body.status, id]);
 
+      // closing hands in every paper still open (students allowed to hand in late who had not yet): now, marked late,
+      // with what they saved. Then every student can be graded.
+      let handedIn = 0;
+      if (body.status === 'closed') {
+        const [open]: any = await conn.execute(
+          `SELECT id, question_order FROM exam_attempts WHERE exam_id = ? AND status = 'in_progress'`, [id]);
+        for (const a of open) { await finalizeAttempt(conn, a, new Date(), true); handedIn++; }
+      }
+
       // tell every student in the course (once per exam; re-publishing doesn't send it again)
       let notified = 0;
       if (body.status === 'published') {
@@ -140,7 +150,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
           });
         }
       }
-      return NextResponse.json({ status: body.status, notified });
+      return NextResponse.json({ status: body.status, notified, handedIn });
     }
 
     // C) sets, shuffle, mode, rules and course (draft only)

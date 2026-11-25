@@ -20,12 +20,17 @@ type Row = {
   studentId: string; name: string; email: string; attemptId: string | null; status: string; set: string | null;
   startedAt: string | null; submittedAt: string | null; score: number | null; marks: number | null; maxScore: number | null;
   toMark: number; warnings: number; serious: number; review: string | null; reviewNote: string | null;
-  leftCourse?: boolean; adjust?: number; shown: boolean; emailed: boolean; attempts?: AttemptCounts;
+  leftCourse?: boolean; adjust?: number; shown: boolean; emailed: boolean; attempts?: AttemptCounts; late?: boolean;
 };
 
 const STATUS_CLS: Record<string, string> = {
   submitted: 'badge-ok', in_progress: 'badge-accent', ready: 'badge-info', late_waiting: 'badge-warn', banned: 'badge-bad', not_joined: '',
 };
+// the status badge; with late hand-ins: "writing late" after the deadline, "submitted late" when handed in after it
+const statusBadge = (r: Row, ended: boolean) =>
+  r.status === 'submitted' && r.late ? { cls: 'badge-warn', text: '⏰ submitted late' }
+  : r.status === 'in_progress' && ended ? { cls: 'badge-warn', text: '✍ writing late' }
+  : { cls: STATUS_CLS[r.status] ?? '', text: r.status.replace('_', ' ') };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const hasSerious = (r: Row) => r.serious > 0;
 
@@ -97,12 +102,14 @@ export default function Results() {
   const [sort, setSort] = useState<'risk' | 'name' | 'score'>('risk');
   const [zipping, setZipping] = useState(false);
   const [ended, setEnded] = useState(false); // the exam time is over: students who never started are absent
+  const [examStatus, setExamStatus] = useState('');
+  const [closing, setClosing] = useState(false);
   const [open, setOpen] = useState<string | null>(null); // the student whose violation panel is open
   const [sending, setSending] = useState<'dashboard' | 'email' | null>(null);
   const [sendMsg, setSendMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // sat the exam (started), or not (absent once the time is over)
   const sat = (r: Row) => Boolean(r.attemptId && r.startedAt);
-  const statusText = (r: Row) => (sat(r) || !ended ? r.status.replace('_', ' ') : r.status === 'banned' ? 'removed' : 'absent');
+  const statusText = (r: Row) => (sat(r) || !ended ? statusBadge(r, ended).text.replace(/^[^a-z]+/, '') : r.status === 'banned' ? 'removed' : 'absent');
 
   const load = useCallback(async () => {
     try {
@@ -112,6 +119,7 @@ export default function Results() {
       if (!res.ok) { setError(d.error ?? 'Could not load results'); return; }
       setTitle(d.exam.title);
       setEnded(Boolean(d.ended));
+      setExamStatus(d.exam.status);
       setRows(d.students);
       setError('');
     } catch {
@@ -131,9 +139,26 @@ export default function Results() {
   const shownCount = done.filter((r) => r.shown).length;
   const emailedCount = done.filter((r) => r.emailed).length;
   const avg = done.length ? done.reduce((s, r) => s + (r.score ?? 0), 0) / done.length : 0;
-  const sendBlock = done.length === 0 ? 'Nobody has handed in yet'
+  // late hand-ins allowed: still writing after the deadline (not absent; they hand in, or closing the exam hands them in)
+  const writing = ended ? rows.filter((r) => r.status === 'in_progress').length : 0;
+  const sendBlock = writing > 0 ? `${plural(writing, 'student')} still writing (late). Wait for them, or close the exam to hand in their papers`
+    : done.length === 0 ? 'Nobody has handed in yet'
     : !allMarked ? `${plural(needMark, 'student')} still need${needMark === 1 ? 's' : ''} marking`
     : !ended ? 'You can send grades once the exam has ended' : null;
+
+  // close the exam: every paper still open is handed in (marked late), so everyone can be graded
+  async function closeExam() {
+    if (!confirm(`Close the exam now?
+
+${plural(writing, 'student')} still writing will have their papers handed in with what they saved, marked late.`)) return;
+    setClosing(true); setSendMsg(null);
+    const res = await fetch(`/api/teacher/exams/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'closed' }) });
+    const d = await res.json().catch(() => ({}));
+    setClosing(false);
+    if (!res.ok) { setSendMsg({ ok: false, text: d.error ?? 'Could not close the exam' }); return; }
+    setSendMsg({ ok: true, text: `Exam closed.${d.handedIn ? ` ${plural(d.handedIn, 'paper')} handed in (late): mark them, then send the grades.` : ''}` });
+    load();
+  }
 
   function downloadGrades() {
     const lines: (string | number | null)[][] = [['Name', 'Email', 'Status', 'Set', 'Grading', 'Marks', 'Violation points', 'Final grade', 'Max',
@@ -220,6 +245,11 @@ export default function Results() {
           {sendMsg && <p className={`mt-1 ${sendMsg.ok ? 'text-green-300' : 'text-red-400'}`}>{sendMsg.ok ? '✓ ' : ''}{sendMsg.text}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
+          {writing > 0 && examStatus !== 'closed' && (
+            <button onClick={closeExam} disabled={closing} className="btn btn-danger" title="Hands in every paper still open, marked late">
+              {closing ? 'Closing…' : `🔒 Close exam (${writing} writing)`}
+            </button>
+          )}
           <button onClick={() => send('dashboard')} disabled={!!sendBlock || !!sending} className="auth-button mt-0 w-auto px-5 py-2"
             title="Each student sees their own grade on their WASABI dashboard">
             {sending === 'dashboard' ? 'Submitting…' : '🎓 Submit grades'}
@@ -263,7 +293,7 @@ export default function Results() {
                         <b className="text-slate-100">{r.name}</b>{r.leftCourse && <span className="badge ml-2">left the course</span>}
                         <br /><span className="text-xs opacity-60">{r.email}{r.set ? ` · set ${r.set}` : ''}</span>
                       </td>
-                      <td className="p-2"><span className={`badge ${STATUS_CLS[r.status] ?? ''}`}>{r.status.replace('_', ' ')}</span></td>
+                      <td className="p-2">{(() => { const b = statusBadge(r, ended); return <span className={`badge ${b.cls}`}>{b.text}</span>; })()}</td>
                       <td className="p-2">
                         {!submitted ? <span className="text-slate-500">—</span>
                           : r.toMark > 0 ? <span className="badge badge-warn" title="A written answer waits for your mark: open the student">✎ Mark needed ({r.toMark})</span>

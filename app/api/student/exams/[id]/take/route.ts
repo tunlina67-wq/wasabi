@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { MODE_LABEL, isMode, resolveRules } from '@/utils/examRules';
-import { examTimes, hashToken, logEvent, sessionCookie } from '@/utils/attempt';
+import { examTimes, hashToken, lateSubmitOn, logEvent, sessionCookie } from '@/utils/attempt';
 import { assignPaper, finalizeAttempt, parseOrder, trapSentence, containsTrap, pickedOptions } from '@/utils/grading';
 import { applyPractice } from '@/utils/practice';
 
@@ -18,12 +18,12 @@ const MAX_TEXT = 20000;
 // Exam + attempt, but only for the browser that entered with a code
 async function loadSession(conn: any, req: NextRequest, examId: string, studentId: string) {
   const [e]: any = await conn.execute(
-    `SELECT e.id, e.title, e.duration_minutes, e.start_time, e.end_time, e.mode, e.rules, e.is_practice,
+    `SELECT e.id, e.title, e.status, e.duration_minutes, e.start_time, e.end_time, e.mode, e.rules, e.is_practice,
             e.set_count, e.shuffle_questions, e.shuffle_options, e.course_id, c.code AS course_code, c.name AS course_name
        FROM exams e
        LEFT JOIN courses c          ON c.id = e.course_id
        LEFT JOIN course_students cs ON cs.course_id = e.course_id AND cs.student_id = ?
-      WHERE e.id = ? AND e.status = 'published' AND (e.is_practice = TRUE OR cs.student_id IS NOT NULL)`,
+      WHERE e.id = ? AND e.status IN ('published', 'closed') AND (e.is_practice = TRUE OR cs.student_id IS NOT NULL)`,
     [studentId, examId]);
   if (e.length === 0) return { error: bad('Exam not found', 404) };
 
@@ -38,7 +38,13 @@ async function loadSession(conn: any, req: NextRequest, examId: string, studentI
     return { error: bad('This exam is open in another browser, or you need to enter again', 403, { goTo: 'ready' }) };
 
   const exam = applyPractice({ ...e[0], is_practice: Boolean(e[0].is_practice) }, attempt);
-  return { exam, attempt, times: examTimes(exam)! };
+  // the teacher closed the exam: a paper still open is handed in now (a late hand-in)
+  if (exam.status === 'closed') {
+    await finalizeAttempt(conn, attempt, new Date(), true);
+    return { error: bad('Your teacher closed the exam. Your answers were handed in.', 409, { goTo: 'done' }) };
+  }
+  // "Allow submitting after time is up": no cut-off at the deadline; the hand-in is marked late
+  return { exam, attempt, times: examTimes(exam)!, late: lateSubmitOn(exam) };
 }
 
 export async function GET(req: NextRequest, { params }: Ctx) {
@@ -54,7 +60,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const { exam, attempt, times } = s;
     const now = new Date();
 
-    if (now.getTime() >= times.deadline.getTime() + GRACE_MS) {
+    if (!s.late && now.getTime() >= times.deadline.getTime() + GRACE_MS) {
       await finalizeAttempt(conn, attempt, times.deadline, true);
       return bad('Time is up. Your answers were submitted.', 409, { goTo: 'done', practice: exam.is_practice });
     }
@@ -91,6 +97,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({
       now: now.toISOString(),
       deadline: times.deadline.toISOString(),
+      lateSubmit: Boolean(s.late), // time up → keep writing, the hand-in is marked late
       exam: {
         id: exam.id, title: exam.title,
         course: exam.course_code ? { code: exam.course_code, name: exam.course_name } : { code: 'PRACTICE', name: 'Practice exam' },
@@ -136,7 +143,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     if (s.error) return s.error;
     const { attempt, times } = s;
     const now = new Date();
-    if (now.getTime() > times.deadline.getTime() + GRACE_MS) return bad('Time is up', 409, { goTo: 'done' });
+    if (!s.late && now.getTime() > times.deadline.getTime() + GRACE_MS) return bad('Time is up', 409, { goTo: 'done' });
       const [lk]: any = await conn.execute(
         `SELECT 1 FROM attempt_locks WHERE attempt_id = ? AND status IN ('waiting_reason', 'pending') LIMIT 1`, [attempt.id]);
       if (lk.length > 0) return bad('Your exam is paused until your teacher approves', 423, { goTo: 'locked' });
@@ -225,8 +232,9 @@ export async function POST(req: NextRequest, { params }: Ctx) {
         return bad(`You can submit in ${left} minute${left === 1 ? '' : 's'}. Keep checking your answers.`, 409);
       }
     }
-    await finalizeAttempt(conn, s.attempt, late ? s.times.deadline : now, late);
-    return NextResponse.json({ ok: true, practice: s.exam.is_practice, result: !s.exam.is_practice && rules.showScore === 'immediate' });
+    // time up without late hand-ins: stamped at the deadline (on time); with them: the real time, so it shows as late
+    await finalizeAttempt(conn, s.attempt, late && !s.late ? s.times.deadline : now, late && !s.late);
+    return NextResponse.json({ ok: true, late: late && s.late, practice: s.exam.is_practice, result: !s.exam.is_practice && rules.showScore === 'immediate' });
   } finally {
     await conn.end();
   }

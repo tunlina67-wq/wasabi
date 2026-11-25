@@ -9,7 +9,7 @@ type Ahead = { id: string; title: string; code: string; school: string | null; s
 
 const ICON: Record<string, string> = {
   exam_published: '📝', exam_reminder_day: '⏰', exam_reminder_soon: '⏳', grade_sent: '🎓', grade_published: '🎓',
-  course_accepted: '✅', course_rejected: '✖️', course_moved: '↪️', course_removed: '🚪', section_changed: '🔀', course_assigned: '📚', auto_joined: '🤝', school_invite: '🏫', school_invite_yes: '✅', school_invite_no: '✖️', auto_section: '🔀', list_mismatch: '⚠️', join_request: '🙋',
+  course_accepted: '✅', course_rejected: '✖️', course_moved: '↪️', course_removed: '🚪', section_changed: '🔀', course_assigned: '📚', auto_joined: '🤝', school_invite: '🏫', school_invite_yes: '✅', school_invite_no: '✖️', auto_section: '🔀', list_mismatch: '⚠️', join_request: '🙋', exam_started: '▶️', exam_ended: '🏁',
   school_accepted: '🏫', school_rejected: '✖️', school_removed: '🚪',
 };
 const iconOf = (t: string) => (t.startsWith('exam_time_') ? '📅' : ICON[t] ?? '🔔');

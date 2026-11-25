@@ -13,7 +13,7 @@ type State = {
   exam: {
     id: string; title: string; description: string | null; course: { code: string; name: string };
     isPractice: boolean; modeLabel: string; durationMinutes: number; phoneAllowed: boolean;
-    allowLateEntry: boolean; reconnectCode: boolean; rulesOn: string[]; cheating?: string[]; cheatingNote?: string;
+    allowLateEntry: boolean; allowLateSubmit?: boolean; reconnectCode: boolean; rulesOn: string[]; cheating?: string[]; cheatingNote?: string;
     camera: boolean; microphone: boolean; snapshots: boolean; identityPhotos: boolean;
     honestyPledge?: boolean; forwardOnly?: boolean; minMinutesBeforeSubmit?: number; codeMinutes?: number; light?: boolean;
   };
@@ -168,12 +168,14 @@ export default function ReadyRoom() {
         <Link href={`/student/exams/${id}/result`} className="auth-button mt-4 inline-block px-6 py-2">See your result</Link>
       </>
     ) : <p>You have submitted this exam. Well done!</p>;
-  } else if (ended) {
+  } else if (ended && !(a?.status === 'in_progress' && s.exam.allowLateSubmit)) {
     body = <p>This exam has ended.</p>;
   } else if (a?.status === 'in_progress') {
     body = (
       <>
-        <p>You are in this exam. Time left: <b>{clock(at(t.deadline) - now)}</b></p>
+        {ended
+          ? <p className="font-semibold text-red-300">⚠ Time is up, and you have not handed in yet. Continue and submit: it is marked late.</p>
+          : <p>You are in this exam. Time left: <b>{clock(at(t.deadline) - now)}</b></p>}
         {!s.sameBrowser && <p className="mt-2 text-sm text-slate-400">Lost your connection or closed the page? That is a technical issue, not cheating: continue where you stopped.</p>}
         {needReconnect
           ? codeBox('You opened the exam in a different browser. Enter the reconnect code from your teacher:')

@@ -51,7 +51,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
                   WHERE q.exam_id = a.exam_id AND (q.question_set IS NULL OR a.question_set IS NULL OR q.question_set = a.question_set)) AS max,
                 (SELECT COUNT(*) FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id
                   WHERE aa.attempt_id = a.id AND q.type = 'paragraph' AND aa.score IS NULL
-                    AND aa.answer_text IS NOT NULL AND aa.answer_text <> '') AS to_mark,
+                    AND TRIM(COALESCE(aa.answer_text, '')) <> '') AS to_mark,
                 (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'warning') AS warnings,
                 (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'serious') AS serious
            FROM exam_attempts a WHERE a.exam_id IN (${marks})`, examIds);
