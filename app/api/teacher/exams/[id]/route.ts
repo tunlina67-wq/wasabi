@@ -4,7 +4,8 @@ import { getUserFromRequest } from '@/utils/auth';
 import { parseExamDetails } from '@/utils/exam';
 import { examTimes } from '@/utils/attempt';
 import { setLabels } from '@/utils/question';
-import { isMode, resolveRules } from '@/utils/examRules';
+import { currentMode, isMode, resolveRules } from '@/utils/examRules';
+import { appTime } from '@/utils/appTime';
 import { teachingAccess, checkModeAndRules } from '@/utils/plans';
 import { checkSections, setExamSections, examSectionChoices } from '@/utils/access';
 import { notifyMany } from '@/utils/notify';
@@ -92,7 +93,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       if (body.status === 'closed' && exam.status === 'published') {
         const t = examTimes(exam);
         if (t && Date.now() < t.deadline.getTime())
-          return bad(`The exam can be closed after the writing time ends (${t.deadline.toISOString()}), so nobody is cut off.`, 409);
+          return bad(`The exam can be closed after the writing time ends (${appTime(t.deadline)}), so nobody is cut off.`, 409);
       }
       if (body.status === 'published') {
         if (!exam.course_id && !exam.is_practice) return bad('Choose a course for this exam before publishing');
@@ -132,7 +133,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
             WHERE e.id = ? AND ${EXAM_AUDIENCE_SQL}`, [id]);
         if (who.length) {
           const w = who[0];
-          const when = w.start_time ? new Date(w.start_time).toUTCString().replace(' GMT', ' UTC') : 'time to be announced';
+          const when = w.start_time ? appTime(w.start_time) : 'time to be announced';
           notified = await notifyMany(conn, who.map((x: any) => x.student_id), {
             type: 'exam_published', examId: id, title: `New exam: ${w.title}`,
             body: `${w.code} – ${w.name} · starts ${when}`, link: `/student/exams/${id}`,
@@ -158,8 +159,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       if (Number(orphan) > 0)
         return bad(`${orphan} question(s) belong to a set you are removing. Move them to another set first.`);
 
-      const mode = s.mode ?? exam.mode;
-      if (!isMode(mode)) return bad('Unknown exam mode');
+      const asked = s.mode ?? exam.mode;
+      if (!isMode(asked)) return bad('Unknown exam mode');
+      const mode = currentMode(asked); // an old 'Notes allowed' exam is saved as Open book
       const rules = resolveRules(mode, s.rules ?? exam.rules);
 
       let courseId = exam.course_id;
@@ -258,7 +260,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         `SELECT cs.student_id, c.code, c.name FROM exams e JOIN courses c ON c.id = e.course_id
            JOIN course_students cs ON cs.course_id = e.course_id WHERE e.id = ? AND ${EXAM_AUDIENCE_SQL}`, [id]);
       if (who.length) {
-        const fmt = (d: Date | null) => (d ? d.toUTCString().replace(' GMT', ' UTC') : 'to be announced');
+        const fmt = (d: Date | null) => (d ? appTime(d) : 'to be announced');
         // a new type each time (the same type is only sent once per exam), so every change is told
         notified = await notifyMany(conn, who.map((x: any) => x.student_id), {
           type: `exam_time_${Date.now().toString(36)}`, examId: id, title: `New date: ${title}`,

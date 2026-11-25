@@ -1,7 +1,7 @@
 'use client';
 // utils/useFaceWatch.ts   — REPLACES the old file
 // Looks at the camera picture IN THE BROWSER with small MediaPipe models. No video is uploaded.
-// Reports only events: no face, several faces, a phone, camera covered,
+// Reports only events: no face, a phone, camera covered,
 // and "head down or face out of view with no keyboard or mouse for 30 s" (idle_head_down).
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { HeadPose, IdleSignals, sampleFromDetection, type FaceSample, type HeadReading } from './idleWatch';
@@ -25,7 +25,6 @@ const OBJECT_SOURCES = [
 
 const CHECK_MS = 1000;        // look every second
 const COVERED_SECONDS = 5;    // camera covered this long → event (no face: see NO_FACE_SECONDS in detectionRules.ts)
-const CONFIRM = 2;            // several faces must be seen in 2 checks in a row
 const PHONE_SCORE = 0.25;      // the model must be at least this sure that an object is a phone
 const FACE_CONFIDENCE = 0.3;  // lower = finds more faces (turned, tilted, glasses); the default is 0.5
 const LOAD_TIMEOUT_MS = 45000;
@@ -73,7 +72,6 @@ export function useFaceWatch(
     let personAt = 0;                 // last time the object model saw a person
     let phoneBoxes: Box[] = [], phoneBoxesAt = 0;
     let darkSince = 0, darkReported = false;
-    let multiStreak = 0, multiReported = false, singleStreak = 0;
 
     // keyboard / mouse activity (only the TIME of the last one is kept, never what was typed)
     let lastInput = Date.now();
@@ -188,16 +186,7 @@ export function useFaceWatch(
             const r = noFace.tick(now, c.present, now - personAt < PERSON_RECENT_MS);
             if (r.event === 'no_face') { log('NO FACE reported'); reportRef.current('no_face', undefined, true); }
             else if (r.event === 'face_back') reportRef.current('face_back', { seconds: r.seconds });
-            if (faces > 1) {
-              multiStreak++; singleStreak = 0;
-              if (!multiReported && multiStreak >= CONFIRM) {
-                multiReported = true; log('SEVERAL FACES reported', faces);
-                reportRef.current('multiple_faces', { faces }, true);
-              }
-            } else {
-              multiStreak = 0;
-              if (++singleStreak >= 10) multiReported = false;
-            }
+            // "several people" is no longer checked: a second face (often a poster, photo or reflection) is not reported
           }
         } catch (e) { log('face check error', e); }
       }

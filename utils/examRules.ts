@@ -1,8 +1,13 @@
 export type ExamMode = 'light' | 'open_book' | 'notes' | 'full';
 
+// 'notes' (Notes allowed) is no longer offered: older exams saved with it run and show as Open book.
 export const MODE_LABEL: Record<ExamMode, string> = {
-  light: 'Light test', open_book: 'Open book', notes: 'Notes allowed', full: 'Full serious',
+  light: 'Light test', open_book: 'Open book', notes: 'Open book', full: 'Full serious',
 };
+// the exam types a teacher can choose
+export const PICKABLE_MODES: ExamMode[] = ['light', 'open_book', 'full'];
+// a saved mode as it is used from now on ('notes' → 'open_book')
+export const currentMode = (m: ExamMode): ExamMode => (m === 'notes' ? 'open_book' : m);
 
 export type ShowScore = 'never' | 'release' | 'immediate';
 export const SHOW_SCORE_LABEL: Record<ShowScore, string> = {
@@ -28,9 +33,10 @@ export type Rules = {
   minMinutesBeforeSubmit: number;  // 0 = submit any time
   codeMinutes: number;             // how long the shared exam code works after the start (1–60)
   showScore: ShowScore;
+  cheatingNote: string;            // the teacher's own words on what counts as cheating (students read it before starting)
 };
 type NumKey = 'warningsBeforeSerious' | 'minMinutesBeforeSubmit' | 'codeMinutes';
-export type BoolKey = Exclude<keyof Rules, NumKey | 'showScore'>;
+export type BoolKey = Exclude<keyof Rules, NumKey | 'showScore' | 'cheatingNote'>;
 
 const NUM_RANGE: Record<NumKey, [number, number]> = {
   warningsBeforeSerious: [1, 10], minMinutesBeforeSubmit: [0, 600], codeMinutes: [1, 60],
@@ -47,8 +53,13 @@ const OFF: Rules = {
   detectPaste: false, trapWords: false, watermark: false, screenSnapshots: false, warnBeforeLeave: false,
   requireCamera: false, faceDetection: false, phoneDetection: false, cameraSnapshots: false, voiceDetection: false,
   honestyPledge: false, forwardOnly: false, hideCorrectAnswers: false,
-  warningsBeforeSerious: 3, minMinutesBeforeSubmit: 0, codeMinutes: 10, showScore: 'release',
+  warningsBeforeSerious: 3, minMinutesBeforeSubmit: 0, codeMinutes: 10, showScore: 'release', cheatingNote: '',
 };
+
+// Switches that were removed: always off, also in exams saved before (they are no longer shown anywhere).
+//   note sheets (paper / digital / student upload), the calculator, voice detection, and the reconnect code
+//   (a lost connection is a technical issue: the student continues without a code)
+export const REMOVED_RULES = ['allowNoteSheet', 'digitalNotes', 'studentNoteUpload', 'calculator', 'voiceDetection', 'reconnectCode'] as const;
 
 // cheap browser blocks every non-light mode gets
 const BLOCKS = { blockSelect: true, blockCopy: true, blockPaste: true, blockRightClick: true, blockDrag: true, blockPrintSave: true };
@@ -63,13 +74,13 @@ export const DEFAULT_RULES: Record<ExamMode, Rules> = {
   // open book / notes: less serious; no camera, but screen pictures when something happens (screen sharing)
   open_book: { ...OFF, allowLateEntry: true, allowFiles: true, ...BLOCKS,
     trackFocus: true, detectPaste: true, trapWords: true, warnBeforeLeave: true, screenSnapshots: true, hideCorrectAnswers: true },
-  notes: { ...OFF, allowLateEntry: true, allowNoteSheet: true, ...BLOCKS,
-    trackFocus: true, detectPaste: true, trapWords: true, warnBeforeLeave: true, honestyPledge: true, screenSnapshots: true, hideCorrectAnswers: true },
+  notes: { ...OFF, allowLateEntry: true, allowFiles: true, ...BLOCKS,   // no longer offered: the same as Open book
+    trackFocus: true, detectPaste: true, trapWords: true, warnBeforeLeave: true, screenSnapshots: true, hideCorrectAnswers: true },
   // full serious: everything, camera and snapshots included
-  full: { ...OFF, reconnectCode: true, identityPhotos: true, ...BLOCKS, blockDevTools: true, noSpellcheck: true,
+  full: { ...OFF, identityPhotos: true, ...BLOCKS, blockDevTools: true, noSpellcheck: true,
     requireFullscreen: true, lockOnFullscreenExit: true, trackFocus: true, warnOnFocusLoss: true,
     detectPaste: true, trapWords: true, watermark: true, screenSnapshots: true, warnBeforeLeave: true,
-    requireCamera: true, faceDetection: true, phoneDetection: true, cameraSnapshots: true, voiceDetection: true,
+    requireCamera: true, faceDetection: true, phoneDetection: true, cameraSnapshots: true,
     honestyPledge: true, hideCorrectAnswers: true },
 };
 
@@ -79,7 +90,6 @@ export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string 
     { key: 'allowPhone', label: 'Allow phones (otherwise computer only)' },
     { key: 'allowLateEntry', label: 'Allow late entry (teacher approves each student)' },
     { key: 'allowLateSubmit', label: 'Allow submitting after time is up (marked late)' },
-    { key: 'reconnectCode', label: 'Reconnect code needed after losing connection' },
   ] },
   { title: 'Exam flow', rules: [
     { key: 'honestyPledge', label: 'Honesty statement: students tick "I will not use outside help" before starting' },
@@ -89,12 +99,8 @@ export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string 
   ] },
   { title: 'Materials', rules: [
     { key: 'allowFiles', label: 'Open book: files can be viewed inside the exam' },
-    { key: 'allowNoteSheet', label: 'One note sheet prepared before the exam' },
-    { key: 'digitalNotes', label: 'Note sheet is digital, shown inside the exam (no paper needed)' },
-    { key: 'studentNoteUpload', label: 'Students upload their own note sheet (until 1 day before the start)' },
     { key: 'allowScratchPaper', label: 'Plain paper allowed for working out' },
     { key: 'digitalScratch', label: 'Digital scratch paper inside the exam (no paper needed)' },
-    { key: 'calculator', label: 'Basic calculator inside the exam (no calculator needed)' },
   ] },
   { title: 'Blocking', rules: [
     { key: 'blockSelect', label: 'Block selecting text' },
@@ -118,17 +124,16 @@ export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string 
   ] },
   { title: 'Camera & microphone', rules: [
     { key: 'requireCamera', label: 'Camera on for the whole exam' },
-    { key: 'faceDetection', label: 'Face check (no face / several people)' },
+    { key: 'faceDetection', label: 'Face check (nobody at the computer)' },
     { key: 'phoneDetection', label: 'Phone seen on camera' },
     { key: 'cameraSnapshots', label: 'Random camera snapshots' },
-    { key: 'voiceDetection', label: 'Voice / talking detection (microphone)' },
     { key: 'identityPhotos', label: 'Identity photo when joining and entering' },
   ] },
 ];
 
 // What each exam type can't use at all (always off, and greyed out on the settings screen):
 //   Light test        no camera / microphone / identity photo, no screen snapshots
-//   Open book, Notes  no camera / microphone / identity photo (screen snapshots are allowed)
+//   Open book         no camera / identity photo (screen snapshots are allowed)
 //   Full serious      everything
 const CAMERA_KEYS: BoolKey[] = ['requireCamera', 'faceDetection', 'phoneDetection', 'cameraSnapshots', 'voiceDetection', 'identityPhotos'];
 export const MODE_OFF: Record<ExamMode, BoolKey[]> = {
@@ -162,16 +167,17 @@ export function resolveRules(mode: ExamMode, saved: unknown): Rules {
         if (Number.isInteger(v) && v >= lo && v <= hi) (r as any)[k] = v;
       } else if (k === 'showScore') {
         if (v === 'never' || v === 'release' || v === 'immediate') r.showScore = v;
+      } else if (k === 'cheatingNote') {
+        if (typeof v === 'string') r.cheatingNote = v.trim().slice(0, 1000);
       } else if (typeof v === 'boolean') {
         (r as any)[k] = v;
       }
     }
   }
-  // switches this exam type can't use
+  // switches this exam type can't use, and switches that were removed
   for (const k of MODE_OFF[mode]) r[k] = false;
-  // the digital versions include the permission they stand for
-  if (r.studentNoteUpload) r.digitalNotes = true;
-  if (r.digitalNotes) r.allowNoteSheet = true;
+  for (const k of REMOVED_RULES) r[k] = false;
+  // the digital version includes the permission it stands for
   if (r.digitalScratch) r.allowScratchPaper = true;
   // camera features can't work without the camera
   if (r.faceDetection || r.phoneDetection || r.cameraSnapshots) r.requireCamera = true;

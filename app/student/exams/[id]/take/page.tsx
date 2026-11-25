@@ -449,7 +449,7 @@ export default function TakeExam() {
       )}
       {net.offline && (
         <div className="fixed inset-x-0 bottom-0 z-[58] bg-red-600 p-3 pr-48 text-sm font-semibold text-white">
-          ⚠ No connection. Your answers are saved on this computer and will be sent when you are back online.
+          ⚠ Connection lost. This is a technical issue, not cheating, and your teacher sees it that way. Keep this page open: your answers are saved on this computer and you continue automatically when you are back online.
           Time left: {clock(msLeft)}. The timer keeps running.
         </div>
       )}

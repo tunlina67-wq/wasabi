@@ -47,7 +47,6 @@ export const FUNCTIONS: Fn[] = [
   { key: 'idle', label: 'No keyboard or mouse for 40 s, or head down / face out of view for 30 s (teacher reviews the picture)', rule: 'faceDetection', types: ['idle_head_down', 'idle_no_input'] },
   { key: 'phone', label: 'Phone detection', rule: 'phoneDetection', types: ['phone_seen'] },
   { key: 'covered', label: 'Covered camera', rule: 'requireCamera', types: ['camera_covered', 'camera_uncovered'] },
-  { key: 'voice', label: 'Voice detection', rule: 'voiceDetection', types: ['voice_detected', 'voice_stopped'] },
   { key: 'screen', label: 'Screen snapshots and sharing', rule: 'screenSnapshots', types: ['screen_share_started', 'screen_share_stopped', 'screen_share_wrong', 'multiple_screens', 'screen_snapshot'] },
   { key: 'camsnap', label: 'Camera snapshots', rule: 'cameraSnapshots', types: ['camera_snapshot'] },
   { key: 'identity', label: 'Identity photos', rule: 'identityPhotos', types: ['identity_photo'] },
@@ -65,7 +64,7 @@ const CONTEXT = new Set([
 ]);
 
 const EXTRA_LABEL: Record<string, string> = {
-  focus_blip: 'Window lost focus briefly (6 s or less, nothing else happened)', idle_no_input: 'No keyboard or mouse for 40 s', idle_head_down: 'Head down / face out of view, no keyboard or mouse for 30 s', system_key: 'Pressed a system key', connection_lost: 'Lost connection', heartbeat_gap: 'No sign of the browser for a while',
+  focus_blip: 'Window lost focus briefly (6 s or less, nothing else happened)', idle_no_input: 'No keyboard or mouse for 40 s', idle_head_down: 'Head down / face out of view, no keyboard or mouse for 30 s', system_key: 'Pressed a system key', connection_lost: 'Technical issue: lost connection (not cheating)', heartbeat_gap: 'Technical issue: no sign of the browser for a while',
   rejoin_limit: 'Left too many times: rejoin denied, attempt banned',
   pause_reason_given: 'Gave a reason for leaving', pause_approved: 'Rejoin allowed', pause_denied: 'Rejoin denied (exam ended)',
 };
@@ -91,6 +90,17 @@ const HARD = new Set(['trap_word_found', 'rejoin_limit', 'multiple_screens', 'al
 export const REVIEW_TYPES = new Set(['idle_head_down', 'idle_no_input', 'multiple_faces', 'voice_detected']);
 const LOCK_WINDOW_MS = 10_000;   // the pause row is written in the same request as the fullscreen_exit event
 const CAMERA_NEAR_MS = 60_000;   // 'camera shot': the closest camera picture within a minute
+
+// The attempts the teacher sees counted for every student, next to the serious violations.
+// technical: a lost connection is never a violation; it is counted so the teacher knows it happened.
+export const ATTEMPT_COUNTERS = {
+  screenshots: { label: 'Screenshot attempts', short: 'Screenshot', types: ['print_screen', 'screenshot_key'] },
+  switches: { label: 'Browser / tab switches', short: 'Switch', types: ['tab_hidden', 'focus_lost', 'focus_long'] },
+  fullscreen: { label: 'Fullscreen exits', short: 'Fullscreen', types: ['fullscreen_exit'] },
+  technical: { label: 'Technical issues (connection)', short: 'Technical', types: ['connection_lost', 'heartbeat_gap'] },
+} as const;
+export type CounterKey = keyof typeof ATTEMPT_COUNTERS;
+export type AttemptCounts = Record<CounterKey, number>;
 
 export type Violation = {
   id: number | string;
@@ -118,6 +128,7 @@ export type Report = {
     functions: { key: string; label: string; on: boolean; events: number }[];
     warningLimit: number | null;
     totals: { note: number; warning: number; serious: number; review: number; violations: number; confirmed: number; possible: number };
+    attempts: AttemptCounts;
   };
   violations: Violation[];
   review: { status: string | null; note: string | null; atUtc: string | null; by: string | null };
@@ -253,6 +264,7 @@ export function buildReport(input: ReportInput): Report {
       functions: FUNCTIONS.map((f) => ({ key: f.key, label: f.label, on: f.rule === null || Boolean(rules[f.rule]), events: count(f.types) })),
       warningLimit: typeof rules.warningsBeforeSerious === 'number' ? rules.warningsBeforeSerious : null,
       totals,
+      attempts: Object.fromEntries(Object.entries(ATTEMPT_COUNTERS).map(([k, c]) => [k, count([...c.types])])) as AttemptCounts,
     },
     violations,
     review: { status: attempt.reviewStatus ?? null, note: attempt.reviewNote ?? null, atUtc: iso(attempt.reviewedAt), by: attempt.reviewedBy ?? null },
@@ -266,10 +278,10 @@ const cell = (v: unknown) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 export function reportToCsv(r: Report, timeZone: string): string {
-  const head = ['DEMO', 'Time (UTC)', `Time (${timeZone})`, 'Student no.', 'Student', 'Exam', 'Set', 'Mode', 'Event', 'Level',
+  const head = ['DEMO', `Time (${timeZone})`, 'Student no.', 'Student', 'Exam', 'Set', 'Mode', 'Event', 'Level',
     'Signal', 'Reason for leaving', 'Rejoin', 'Snapshot id', 'Camera shot id', 'Evidence', 'Why', 'Active functions', 'Teacher decision'];
   const rows = r.violations.map((v) => [
-    v.demo ? 'DEMO' : '', v.timeUtc, localTime(v.timeUtc, timeZone), v.studentNo ?? '', v.studentName, v.exam, v.set ?? '', v.mode,
+    v.demo ? 'DEMO' : '', localTime(v.timeUtc, timeZone), v.studentNo ?? '', v.studentName, v.exam, v.set ?? '', v.mode,
     v.label, v.level, v.signal, v.leaveReason ?? '', v.rejoin ? v.rejoin.status : '', v.snapshotId ?? '', v.cameraSnapshotId ?? '', v.evidence, v.evidenceWhy, v.activeFunctions.join('; '), v.decision ?? '',
   ]);
   return [head, ...rows].map((row) => row.map(cell).join(',')).join('\r\n');

@@ -6,13 +6,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import SecureImg from '@/components/SecureImg';
-import { localTime, type Violation } from '@/utils/violationReport';
+import { ATTEMPT_COUNTERS, localTime, type AttemptCounts, type CounterKey, type Violation } from '@/utils/violationReport';
 
 type Row = Omit<Violation, 'activeFunctions'>;
 type Group = {
   attemptId: string; studentName: string; email: string; set: string | null; status: string;
   rejoinCount: number; banReason: string | null;
   totals: { serious: number; warning: number; note: number; review: number; violations: number; confirmed: number; possible: number };
+  attempts?: AttemptCounts;
   violations: Row[];
 };
 type Data = {
@@ -58,11 +59,11 @@ export default function PostExamReview() {
       <Link href={`/teacher/exams/${id}/results`} className="text-sm underline opacity-70">← Results</Link>
       <h1 className="mb-1 mt-2 text-2xl font-bold">{data.exam.title}: post-exam review</h1>
       <p className="mb-4 text-sm opacity-70">
-        Read only. Times in UTC and in your time zone ({tz}). The system records evidence; you decide on each student&apos;s report page.
+        Read only. Serious violations only, with each student&apos;s screenshot, switch and fullscreen attempts. Times are your local time ({tz}).
       </p>
       {data.banner && <p className="mb-4 rounded bg-amber-500 px-3 py-1 text-sm font-bold text-black">{data.banner}</p>}
       <p className="mb-6 text-sm">
-        {data.attempts.length} student(s) with something to review · {data.cleanAttempts} with nothing recorded
+        {data.attempts.length} student(s) with serious violations · {data.cleanAttempts} with none
       </p>
 
       {data.attempts.map((g) => (
@@ -74,12 +75,15 @@ export default function PostExamReview() {
               {g.banReason && <p className="text-sm text-red-500">Banned: {g.banReason}</p>}
             </div>
             <div className="text-right text-sm">
-              <span className="text-red-500">{g.totals.serious} serious</span> · <span className="text-amber-500">{g.totals.warning} warnings</span> · {g.totals.note} notes · <span className="text-sky-500">{g.totals.review} for review</span>
+              <span className="text-red-500">{g.totals.serious} serious</span>
+              {g.attempts && (Object.keys(ATTEMPT_COUNTERS) as CounterKey[]).map((k) => (
+                <span key={k} title={ATTEMPT_COUNTERS[k].label}> · {ATTEMPT_COUNTERS[k].short} {g.attempts![k]}</span>
+              ))}
               <br /><Link href={`/teacher/attempts/${g.attemptId}`} className="text-xs underline">Open full report</Link>
             </div>
           </div>
 
-          {g.violations.length === 0 ? <p className="text-sm opacity-60">No violation rows.</p> : (
+          {g.violations.length === 0 ? <p className="text-sm opacity-60">No serious violations.</p> : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-xs opacity-70">
@@ -92,7 +96,7 @@ export default function PostExamReview() {
                 <tbody>
                   {g.violations.map((v) => (
                     <tr key={String(v.id)} className="border-b align-top last:border-0">
-                      <td className="p-1 text-xs"><span className="font-mono">{v.timeUtc.replace('T', ' ').slice(0, 19)}</span><br />{localTime(v.timeUtc, tz)}</td>
+                      <td className="p-1 text-xs">{localTime(v.timeUtc, tz)}</td>
                       <td className="p-1">{v.label}{v.signal && <span className="block text-xs opacity-60">{v.signal}</span>}</td>
                       <td className={`p-1 text-xs uppercase ${LEVEL[v.level]}`}>{v.level === 'review' ? 'for review' : v.level}</td>
                       <td className="max-w-xs whitespace-pre-wrap p-1 text-xs">{v.leaveReason ?? <span className="opacity-50">—</span>}</td>

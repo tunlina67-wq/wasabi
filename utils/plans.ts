@@ -22,7 +22,7 @@ export const ADVANCED_RULES: (keyof Rules)[] = [
 const UNLIMITED: Plan = {
   code: 'admin', name: 'Platform admin', audience: 'teacher', duration_months: null,
   max_courses: null, max_exams: null, max_students: null,
-  modes: ['light', 'open_book', 'notes', 'full'], advanced_rules: true, price_label: '',
+  modes: ['light', 'open_book', 'full'], advanced_rules: true, price_label: '',
 };
 
 // PROTOTYPE_MODE=1 (demo build): no card verification and no plan limits for teachers, so every exam mode

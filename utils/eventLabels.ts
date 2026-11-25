@@ -22,5 +22,6 @@ export const EVENT_LABEL: Record<string, string> = {
   screen_share_started: 'Started screen sharing', screen_share_stopped: 'Stopped screen sharing',
   screen_share_wrong: 'Shared a window instead of the screen', multiple_screens: 'Has more than one screen',
   camera_snapshot: 'Camera snapshot', screen_snapshot: 'Screen snapshot', trap_word_found: 'AI trap word found in an answer',
+  connection_lost: 'Technical issue: lost connection (not cheating)', heartbeat_gap: 'Technical issue: no sign of the browser for a while',
   submitted: 'Submitted', auto_submitted: 'Submitted automatically (time up)', reviewed: 'Teacher saved a decision',
 };

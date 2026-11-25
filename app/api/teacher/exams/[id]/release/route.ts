@@ -2,7 +2,7 @@
 // POST { dashboard: boolean, email: boolean } → sends every student who handed in their own final grade
 // (questions + the teacher's plus / minus points), on their dashboard, by email, or both. Nobody sees anyone else's.
 // Only when the exam has ended and every student is marked (no written answer waiting). Violation points are optional:
-// students with warnings and no decision are recorded as "no penalty" when grades go out.
+// students with serious violations and no decision are recorded as "no penalty" when grades go out.
 // Sending again only reaches students not reached that way yet (utils/gradeRelease.ts).
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
@@ -54,8 +54,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const needMark = rows.filter((r: any) => Number(r.to_mark) > 0).length;
     if (needMark) return bad(`Not ready yet: ${needMark} student${needMark === 1 ? '' : 's'} still need${needMark === 1 ? 's' : ''} marking.`, 409);
 
-    // violation points are optional: students with warnings and no decision keep their grade, recorded as "no penalty"
-    const undecided = rows.filter((r: any) => needsDecision(Number(r.warnings), Number(r.serious), r.review_status)).map((r: any) => r.id);
+    // violation points are optional: students with serious violations and no decision keep their grade, recorded as "no penalty"
+    const undecided = rows.filter((r: any) => needsDecision(Number(r.serious), r.review_status)).map((r: any) => r.id);
     if (undecided.length) {
       await conn.execute(
         `UPDATE exam_attempts SET review_status = 'clear', reviewed_at = ?, reviewed_by = ?

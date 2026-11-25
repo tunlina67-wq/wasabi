@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import StudentNoteUpload from '@/components/StudentNoteUpload';
+import { TECHNICAL_NOTE } from '@/utils/cheating';
 import CameraConsent from '@/components/CameraConsent';
 import IdentityPhoto from '@/components/IdentityPhoto';
 
@@ -13,7 +13,7 @@ type State = {
   exam: {
     id: string; title: string; description: string | null; course: { code: string; name: string };
     isPractice: boolean; modeLabel: string; durationMinutes: number; phoneAllowed: boolean;
-    allowLateEntry: boolean; reconnectCode: boolean; rulesOn: string[];
+    allowLateEntry: boolean; reconnectCode: boolean; rulesOn: string[]; cheating?: string[]; cheatingNote?: string;
     camera: boolean; microphone: boolean; snapshots: boolean; identityPhotos: boolean;
     honestyPledge?: boolean; forwardOnly?: boolean; minMinutesBeforeSubmit?: number; codeMinutes?: number; light?: boolean;
   };
@@ -174,6 +174,7 @@ export default function ReadyRoom() {
     body = (
       <>
         <p>You are in this exam. Time left: <b>{clock(at(t.deadline) - now)}</b></p>
+        {!s.sameBrowser && <p className="mt-2 text-sm text-slate-400">Lost your connection or closed the page? That is a technical issue, not cheating: continue where you stopped.</p>}
         {needReconnect
           ? codeBox('You opened the exam in a different browser. Enter the reconnect code from your teacher:')
           : <button onClick={resume} disabled={busy} className="auth-button mt-4 px-6">
@@ -324,7 +325,23 @@ export default function ReadyRoom() {
         )}
         {s.exam.description && <p className="mt-3 whitespace-pre-wrap text-slate-300">{s.exam.description}</p>}
       </section>
-      {!practice && <StudentNoteUpload examId={id} />}
+
+      {/* what counts as cheating: from the exam's switches, plus the teacher's own words */}
+      {(s.exam.cheating?.length || s.exam.cheatingNote) ? (
+        <section className="mt-4 rounded-lg border border-red-500/40 p-4 text-sm">
+          <h2 className="mb-2 font-semibold text-red-300">⚠ What counts as cheating in this exam</h2>
+          {s.exam.cheatingNote && (
+            <p className="mb-3 whitespace-pre-wrap rounded-md border p-3 text-slate-200" style={{ background: 'var(--surface-2)' }}>
+              <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">From your teacher</span>
+              {s.exam.cheatingNote}
+            </p>
+          )}
+          {!!s.exam.cheating?.length && (
+            <ul className="list-disc space-y-1 pl-5 text-slate-300">{s.exam.cheating.map((c) => <li key={c}>{c}</li>)}</ul>
+          )}
+          <p className="mt-3 text-xs text-slate-400">The system records these and your teacher sees them. {TECHNICAL_NOTE}</p>
+        </section>
+      ) : null}
     </main>
   );
 }

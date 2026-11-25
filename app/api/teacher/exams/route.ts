@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   if ('error' in parsed) return bad(parsed.error);
   const { title, description, duration, start, end } = parsed.value;
   const courseId = String(body.courseId ?? '');
-  const mode = body.mode ?? 'light';
+  const mode = body.mode === 'notes' ? 'open_book' : body.mode ?? 'light'; // 'Notes allowed' is no longer offered
   if (!courseId) return bad('Choose a course');
   if (!isMode(mode)) return bad('Unknown exam mode');
 

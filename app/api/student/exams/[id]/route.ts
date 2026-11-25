@@ -21,6 +21,7 @@ import {
 } from '@/utils/attempt';
 import { applyPractice } from '@/utils/practice';
 import { closeOverdueAttempts } from '@/utils/overdue';
+import { cheatingList } from '@/utils/cheating';
 
 import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 type Ctx = { params: Promise<{ id: string }> };
@@ -128,6 +129,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         allowLateEntry: Boolean(r.allowLateEntry),
         reconnectCode: Boolean(r.reconnectCode),
         rulesOn: rulesSummary(r as any),
+        // what counts as cheating here, and the teacher's own words (read before starting)
+        cheating: cheatingList(r), cheatingNote: String(r.cheatingNote ?? ''),
         camera: Boolean(r.requireCamera || r.identityPhotos),
         microphone: Boolean(r.voiceDetection),
         snapshots: Boolean(r.cameraSnapshots || r.screenSnapshots),

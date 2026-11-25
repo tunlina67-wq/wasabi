@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import ExamNotesAdmin from '@/components/ExamNotesAdmin';
+import { cheatingList } from '@/utils/cheating';
 import ProctorLinks from '@/components/ProctorLinks';
 import { downloadSecure } from '@/components/SecureImg';
 import { parseQuestions } from '@/utils/parseQuestions';
 import { setLabels } from '@/utils/question';
-import { MODE_LABEL, DEFAULT_RULES, RULE_GROUPS, SHOW_SCORE_LABEL, modeOffNote, type ExamMode, type Rules, type ShowScore } from '@/utils/examRules';
+import { MODE_LABEL, DEFAULT_RULES, RULE_GROUPS, SHOW_SCORE_LABEL, PICKABLE_MODES, currentMode, modeOffNote, type ExamMode, type Rules, type ShowScore } from '@/utils/examRules';
 
 type QType = 'mcq' | 'mcq_multi' | 'fill_blank' | 'paragraph';
 type Option = { id: string; option_text: string; is_correct: number | boolean; position: number };
@@ -129,7 +129,7 @@ export default function ExamEditor() {
         setSCount(Number(data.set_count));
         setSShuffleQ(Boolean(data.shuffle_questions));
         setSShuffleO(Boolean(data.shuffle_options));
-        setSMode(data.mode);
+        setSMode(currentMode(data.mode));
         setSRules(data.rules);
         setSCourse(data.course?.id ?? '');
         setSSections(data.sectionIds ?? []);
@@ -407,7 +407,7 @@ export default function ExamEditor() {
     if (m === sMode) return;
     if (!confirm(`Switch to ${MODE_LABEL[m]}? The monitoring switches will reset to its defaults.`)) return;
     setSMode(m);
-    setSRules({ ...DEFAULT_RULES[m] });
+    setSRules({ ...DEFAULT_RULES[m], cheatingNote: sRules.cheatingNote ?? '' }); // the teacher's note stays
   }
 
   // .txt or .docx: the file's text goes into the box, so the same detection rules and the preview apply
@@ -586,7 +586,7 @@ export default function ExamEditor() {
         {([
           ['questions', '📝 Questions', `${exam.questions.length}`],
           ['settings', '⚙️ Settings', MODE_LABEL[exam.mode]],
-          ['details', '🗓 Details & notes', ''],
+          ['details', '🗓 Details', ''],
         ] as const).map(([k, label, extra]) => (
           <button key={k} role="tab" aria-selected={pageTab === k} onClick={() => { setPageTab(k); setNotice(''); setError(''); }}
             className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${pageTab === k ? 'border-blue-500 text-slate-100' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>
@@ -1002,7 +1002,7 @@ Answer: Bangkok, Krung Thep
                     </label>
                     <label><span className="text-sm text-slate-400">Exam type</span>
                       <select className="auth-input" value={sMode} onChange={(e) => changeMode(e.target.value as ExamMode)}>
-                        {(Object.keys(MODE_LABEL) as ExamMode[]).map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
+                        {PICKABLE_MODES.map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
                       </select>
                     </label>
                     <label><span className="text-sm text-slate-400">Number of sets</span>
@@ -1089,6 +1089,20 @@ Answer: Bangkok, Krung Thep
                       </label>
                     </div>
                   )}
+                  {settingsPart === 'Exam flow' && (
+                    <div className="rounded-lg border p-3 text-sm sm:col-span-2">
+                      <p className="font-semibold text-slate-100">What counts as cheating (students read this before they start)</p>
+                      <p className="mt-1 text-xs text-slate-400">From this exam&apos;s switches, students are told:</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-slate-300">
+                        {cheatingList(sRules as unknown as Record<string, unknown>).map((t) => <li key={t}>{t}</li>)}
+                      </ul>
+                      <label className="mt-3 block"><span className="text-slate-400">Your note to students (optional)</span>
+                        <textarea className="auth-input min-h-20" maxLength={1000} value={sRules.cheatingNote ?? ''}
+                          placeholder="e.g. Notes, books and websites are not allowed. Talking to anyone during the exam counts as cheating."
+                          onChange={(e) => setSRules({ ...sRules, cheatingNote: e.target.value })} />
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1148,9 +1162,6 @@ Answer: Bangkok, Krung Thep
           </form>
 
           <div className="space-y-5">
-            {exam.rules.digitalNotes
-              ? <ExamNotesAdmin examId={id} studentUpload={!!exam.rules.studentNoteUpload} startTime={exam.start_time} />
-              : <p className="card text-sm text-slate-400">Digital note sheets are off. Turn them on in ⚙️ Settings → Materials.</p>}
             <section className="rounded-xl border border-red-500/40 p-5">
               <h2 className="font-semibold text-red-300">Danger zone</h2>
               <p className="mt-1 text-sm text-slate-400">Deletes the exam and all its questions. This cannot be undone.</p>

@@ -5,6 +5,7 @@
 // Runs for one student when they open their dashboard, and for everyone from /api/cron/exam-reminders (a scheduler).
 import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 import { notify } from '@/utils/notify';
+import { appTime } from '@/utils/appTime';
 
 const DAY_MS = 24 * 3600_000;
 const SOON_MS = 60 * 60_000; // the "1 hour before" email
@@ -26,7 +27,7 @@ export async function sendExamReminders(conn: any, studentId: string | null = nu
     const soon = start.getTime() - now <= SOON_MS;
     const minsLeft = Math.max(1, Math.round((start.getTime() - now) / 60000));
     const light = r.mode === 'light';
-    const at = start.toUTCString().replace(' GMT', ' UTC');
+    const at = appTime(start);
     const ok = await notify(conn, r.student_id, soon
       ? { type: 'exam_reminder_soon', examId: r.id, title: `${minsLeft >= 50 ? "In 1 hour" : `In ${minsLeft} min`}: ${r.title}`,
           body: light ? `${r.code} – ${r.course_name}. Starts ${at}. Open it and press Start when it begins.`

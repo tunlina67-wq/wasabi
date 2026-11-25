@@ -12,6 +12,14 @@ import { setLabels } from '@/utils/question';
 import { isStaff, manageScope } from '@/utils/access';
 import { withKnownNames } from '@/utils/knownName';
 import { SHOWN_TYPES_SQL, EMAILED_TYPES_SQL } from '@/utils/gradeRelease';
+import { ATTEMPT_COUNTERS, type CounterKey } from '@/utils/violationReport';
+
+// one COUNT per counter (fixed, known event types: no user input in this SQL)
+const COUNTER_KEYS = Object.keys(ATTEMPT_COUNTERS) as CounterKey[];
+const COUNTER_SQL = COUNTER_KEYS.map((k) =>
+  `(SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.type IN (${ATTEMPT_COUNTERS[k].types.map((t) => `'${t}'`).join(', ')})) AS n_${k}`,
+).join(', ');
+
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
@@ -53,6 +61,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
                   AND aa.answer_text IS NOT NULL AND aa.answer_text <> '') AS to_mark,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'warning') AS warnings,
               (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'serious') AS serious,
+              ${COUNTER_SQL},
               cs.student_id IS NULL AS left_course,
               EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.exam_id = a.exam_id AND n.type IN ${SHOWN_TYPES_SQL}) AS shown,
               EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.exam_id = a.exam_id AND n.type IN ${EMAILED_TYPES_SQL}) AS emailed
@@ -83,6 +92,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         maxScore: paperMax.get(r.attempt_id) ?? (r.question_set ? maxOf[r.question_set] ?? null : null),
         toMark: Number(r.to_mark ?? 0),
         warnings: Number(r.warnings ?? 0), serious: Number(r.serious ?? 0),
+        // screenshot / switch / fullscreen attempts and technical issues (connection), counted
+        attempts: Object.fromEntries(COUNTER_KEYS.map((k) => [k, Number(r[`n_${k}`] ?? 0)])),
         review: r.review_status ?? null, reviewNote: r.review_note,
         leftCourse: !!Number(r.left_course),
       })),

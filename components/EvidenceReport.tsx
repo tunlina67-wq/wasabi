@@ -1,16 +1,16 @@
 'use client';
 // components/EvidenceReport.tsx   — NEW FILE
-// The teacher's evidence report for one attempt: DEMO banner, the "full run" summary (every function,
-// on or off, with how many events it recorded) and one row per violation. The system only records
+// The teacher's evidence report for one attempt: DEMO banner, the serious violations with their evidence, and how many
+// screenshot / switch / fullscreen attempts and technical issues there were. Times are the teacher's local time. The system only records
 // evidence: "confirmed" means the evidence is solid, not that the student cheated. The teacher decides.
 import { useMemo } from 'react';
-import { localTime, reportToCsv, type Report } from '@/utils/violationReport';
+import { ATTEMPT_COUNTERS, localTime, reportToCsv, type CounterKey, type Report } from '@/utils/violationReport';
 
-const LEVEL_CLS = { note: 'opacity-80', warning: 'text-amber-500', serious: 'font-semibold text-red-500', review: 'text-sky-500' } as const;
 
 export default function EvidenceReport({ report, onView }: { report: Report; onView: (snapshotId: number) => void }) {
   const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   const { runSummary: s, header: h } = report;
+  const serious = report.violations.filter((v) => v.level === 'serious'); // only serious violations are listed
 
   function download() {
     const csv = '﻿' + reportToCsv(report, tz); // the mark at the start makes Excel read accents correctly
@@ -23,7 +23,6 @@ export default function EvidenceReport({ report, onView }: { report: Report; onV
   }
 
   const EVIDENCE_CLS: Record<string, string> = { confirmed: 'badge-bad', review: 'badge-info', possible: 'badge-warn' };
-  const LEVEL_BADGE: Record<string, string> = { serious: 'badge-bad', warning: 'badge-warn', review: 'badge-info', note: '' };
 
   return (
     <section className="mb-6 rounded-lg border p-4">
@@ -41,19 +40,21 @@ export default function EvidenceReport({ report, onView }: { report: Report; onV
           <p className="mt-1 flex flex-wrap gap-1.5">
             <span className={`badge ${h.rejoinCount >= 3 ? 'badge-bad' : h.rejoinCount > 0 ? 'badge-warn' : ''}`}>Rejoin requests {h.rejoinCount} / 3</span>
             {h.banReason && <span className="badge badge-bad">Removed: {h.banReason}</span>}
-            <span className="badge">Times: UTC + {tz}</span>
+            <span className="badge">Times: your local time ({tz})</span>
           </p>
         </div>
         <button onClick={download} disabled={report.violations.length === 0} className="btn">⬇ Download CSV</button>
       </div>
 
-      {/* totals */}
+      {/* serious violations, and the attempts counted */}
       <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <div className="stat"><div className="stat-value">{s.totals.violations}</div><div className="stat-label">to review</div></div>
-        <div className="stat"><div className="stat-value text-red-400">{s.totals.serious}</div><div className="stat-label">serious</div></div>
-        <div className="stat"><div className="stat-value text-amber-400">{s.totals.warning}</div><div className="stat-label">warnings</div></div>
-        <div className="stat"><div className="stat-value text-sky-400">{s.totals.review}</div><div className="stat-label">teacher decides</div></div>
-        <div className="stat"><div className="stat-value text-slate-300">{s.totals.note}</div><div className="stat-label">notes</div></div>
+        <div className="stat"><div className={`stat-value ${serious.length ? 'text-red-400' : ''}`}>{serious.length}</div><div className="stat-label">serious violations</div></div>
+        {(Object.keys(ATTEMPT_COUNTERS) as CounterKey[]).map((k) => (
+          <div key={k} className="stat">
+            <div className={`stat-value ${k === 'technical' ? 'text-sky-300' : s.attempts?.[k] ? 'text-amber-300' : ''}`}>{s.attempts?.[k] ?? 0}</div>
+            <div className="stat-label">{ATTEMPT_COUNTERS[k].label}</div>
+          </div>
+        ))}
       </div>
 
       {/* full run: every function, on or off */}
@@ -71,23 +72,21 @@ export default function EvidenceReport({ report, onView }: { report: Report; onV
         ))}
       </ul>
 
-      {/* one row per violation */}
-      <h3 className="mb-2 text-sm font-semibold">Violations</h3>
-      {report.violations.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-slate-400">✓ Nothing to review.</p>
+      {/* one row per serious violation */}
+      <h3 className="mb-2 text-sm font-semibold">Serious violations</h3>
+      {serious.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-slate-400">✓ No serious violations.</p>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Time (UTC)</th><th>Local</th><th>Event</th><th>Level</th><th>Signal</th><th>Snapshot</th><th>Evidence</th></tr>
+              <tr><th>Time</th><th>Event</th><th>Signal</th><th>Snapshot</th><th>Evidence</th></tr>
             </thead>
             <tbody>
-              {report.violations.map((v) => (
+              {serious.map((v) => (
                 <tr key={String(v.id)} className="align-top">
-                  <td className="font-mono text-xs text-slate-400">{v.timeUtc.replace('T', ' ').slice(0, 19)}</td>
                   <td className="whitespace-nowrap text-xs">{localTime(v.timeUtc, tz)}</td>
-                  <td className="font-medium text-slate-100">{v.label}</td>
-                  <td><span className={`badge uppercase ${LEVEL_BADGE[v.level] ?? ''} ${LEVEL_CLS[v.level] && v.level === 'note' ? 'opacity-80' : ''}`}>{v.level === 'review' ? 'for review' : v.level}</span></td>
+                  <td className="font-medium text-red-300">{v.label}</td>
                   <td className="text-xs text-slate-400">{v.signal || '—'}</td>
                   <td>
                     {v.snapshotId

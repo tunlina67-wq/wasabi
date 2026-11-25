@@ -75,7 +75,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         attemptId: a.id, studentName: a.name, email: a.email, set: a.question_set, status: a.status,
         rejoinCount: Number(a.rejoin_count ?? 0), banReason: a.ban_reason, decision: report.violations[0]?.decision ?? null,
         totals: report.runSummary.totals,
-        violations: report.violations.map(({ activeFunctions, ...v }) => v), // already sorted by time
+        attempts: report.runSummary.attempts,   // screenshot / switch / fullscreen attempts, technical issues
+        // only serious violations are listed (already sorted by time)
+        violations: report.violations.filter((v) => v.level === 'serious').map(({ activeFunctions, ...v }) => v),
       };
     });
 

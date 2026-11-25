@@ -10,7 +10,7 @@ import JoinRequests from '@/components/JoinRequests';
 import { downloadCsv, toCsv } from '@/utils/csvExport';
 import { siteUrl } from '@/utils/siteUrl';
 import ShareLink from '@/components/ShareLink';
-import { MODE_LABEL, type ExamMode } from '@/utils/examRules';
+import { MODE_LABEL, PICKABLE_MODES, type ExamMode } from '@/utils/examRules';
 import { examPhase, PHASE_BADGE } from '@/utils/examPhase';
 
 type Batch = { id: string; name: string; starts_on: string | null; ends_on: string | null; status: 'planned' | 'active' | 'ended'; students: number; exams: number; listed?: number; record_downloaded_at?: string | null };
@@ -533,7 +533,7 @@ function ExamsTab({ course, onCreated, onAddSection, startAdding = false }: {
 function AddExam({ course, onCancel, onCreated }: { course: Course; onCancel: () => void; onCreated: (id: string) => void }) {
   const running = course.batches.find((b) => b.status === 'active') ?? null;
   const sections = running ? course.sections.filter((x) => x.batch_id === running.id) : [];
-  const modes = Object.keys(MODE_LABEL) as ExamMode[];
+  const modes = PICKABLE_MODES;
   const [f, setF] = useState({
     title: '', all: true, picked: [] as string[], mode: (course.allowedModes[0] ?? 'light') as ExamMode,
     duration: '60', start: '', end: '', sets: 1, shuffleQuestions: true, shuffleOptions: true,

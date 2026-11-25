@@ -15,6 +15,7 @@ export async function gradeShown(conn: any, userId: string, examId: string): Pro
   return r.length > 0;
 }
 
-// A student "needs a decision" when warnings or serious events were recorded and the teacher has not decided yet.
-export const needsDecision = (warnings: number, serious: number, review: string | null) =>
-  warnings + serious > 0 && (!review || review === 'pending');
+// A student "needs a decision" when serious violations were recorded and the teacher has not decided yet
+// (only serious violations are shown and decided on; screenshot / switch / fullscreen attempts are counted beside them).
+export const needsDecision = (serious: number, review: string | null) =>
+  serious > 0 && (!review || review === 'pending');

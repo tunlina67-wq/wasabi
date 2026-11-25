@@ -37,13 +37,10 @@ export const KNOWN_EVENTS: Record<string, EventSpec> = {
   copy_blocked:         { rule: 'blockCopy', warn: true, message: 'Copying is not allowed.' },
   cut_blocked:          { rule: 'blockCopy', warn: true, message: 'Cutting is not allowed.' },
   paste_blocked:        { rule: 'blockPaste', warn: true, message: 'Pasting is not allowed.' },
-  mic_off:              { rule: 'voiceDetection', warn: true, message: 'Your microphone is off.' },
   print_blocked:        { rule: 'blockPrintSave', warn: true, message: 'Printing and saving the exam page are not allowed.' },
   devtools_key:         { rule: 'blockDevTools', warn: true, message: 'Developer tools are not allowed.' },
 
   // ---- BLUE (a note for the teacher to check) ----
-  multiple_faces:       { rule: 'faceDetection' },
-  voice_detected:       { rule: 'voiceDetection' },
   idle_head_down:       { rule: 'faceDetection' },
   idle_no_input:        { rule: 'faceDetection' },
 
@@ -57,7 +54,6 @@ export const KNOWN_EVENTS: Record<string, EventSpec> = {
   camera_uncovered:     { rule: 'requireCamera' },
   detector_unavailable: { rule: 'requireCamera' },
   face_back:            { rule: 'faceDetection' },
-  voice_stopped:        { rule: 'voiceDetection' },
   screen_share_started: { rule: 'screenSnapshots' },
   screen_share_wrong:   { rule: 'screenSnapshots' },
 };

@@ -3,8 +3,10 @@
 // One list of the students, with where each grade stands:
 //   Grading   "Marked" when every answer has a mark (the system marks choice and fill-in answers),
 //             "Mark needed" while a paragraph answer waits for the teacher (open the student to mark it)
-//   Warnings  red / amber until the teacher decides: tap them → no penalty, or take away points (+ an optional note).
-//             Once decided they turn grey with a sign: "−5 given" or "✓ no penalty". Deciding is optional.
+//   Serious   serious violations only, red until the teacher decides: tap them → no penalty, or take away points
+//             (+ an optional note). Once decided they turn grey with a sign: "−5 given" or "✓ no penalty". Optional.
+//   Attempts  how many screenshot attempts, browser / tab switches and fullscreen exits; 📶 = a technical issue
+//             (lost connection), never a violation.
 //   Send      when every student is marked (and the exam has ended): Submit grades (dashboard) and / or Send by email.
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -12,23 +14,25 @@ import Link from 'next/link';
 import { downloadCsv, toCsv } from '@/utils/csvExport';
 import { downloadSecure } from '@/components/SecureImg';
 import { needsDecision } from '@/utils/gradeRelease';
+import { ATTEMPT_COUNTERS, type AttemptCounts } from '@/utils/violationReport';
 
 type Row = {
   studentId: string; name: string; email: string; attemptId: string | null; status: string; set: string | null;
   startedAt: string | null; submittedAt: string | null; score: number | null; marks: number | null; maxScore: number | null;
   toMark: number; warnings: number; serious: number; review: string | null; reviewNote: string | null;
-  leftCourse?: boolean; adjust?: number; shown: boolean; emailed: boolean;
+  leftCourse?: boolean; adjust?: number; shown: boolean; emailed: boolean; attempts?: AttemptCounts;
 };
 
 const STATUS_CLS: Record<string, string> = {
   submitted: 'badge-ok', in_progress: 'badge-accent', ready: 'badge-info', late_waiting: 'badge-warn', banned: 'badge-bad', not_joined: '',
 };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const hasWarnings = (r: Row) => r.warnings + r.serious > 0;
+const hasSerious = (r: Row) => r.serious > 0;
+const ATTEMPT_KEYS = ['screenshots', 'switches', 'fullscreen'] as const;
 
 // the violation decision for one student: no penalty, or take away points; with an optional note
 function DecidePanel({ r, onSaved, onClose }: { r: Row; onSaved: () => void; onClose: () => void }) {
-  const decided = !needsDecision(r.warnings, r.serious, r.review);
+  const decided = !needsDecision(r.serious, r.review);
   const [choice, setChoice] = useState<'none' | 'minus' | null>((r.adjust ?? 0) < 0 ? 'minus' : decided ? 'none' : null);
   const [points, setPoints] = useState((r.adjust ?? 0) < 0 ? String(-(r.adjust ?? 0)) : '');
   const [note, setNote] = useState(r.reviewNote ?? '');
@@ -60,7 +64,7 @@ function DecidePanel({ r, onSaved, onClose }: { r: Row; onSaved: () => void; onC
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span>
           Violation points for <b className="text-slate-100">{r.name}</b>
-          <span className="ml-2 text-slate-400">({[r.serious && `${r.serious} serious`, r.warnings && plural(r.warnings, 'warning')].filter(Boolean).join(', ')})</span>
+          <span className="ml-2 text-slate-400">({plural(r.serious, 'serious violation')})</span>
         </span>
         <Link href={`/teacher/attempts/${r.attemptId}`} className="underline opacity-80">See the evidence →</Link>
       </div>
@@ -123,7 +127,7 @@ export default function Results() {
   const done = rows.filter((r) => r.status === 'submitted');
   const toMark = done.reduce((s, r) => s + r.toMark, 0);
   const needMark = done.filter((r) => r.toMark > 0).length;
-  const undecided = done.filter((r) => needsDecision(r.warnings, r.serious, r.review)).length;
+  const undecided = done.filter((r) => needsDecision(r.serious, r.review)).length;
   const allMarked = done.length > 0 && toMark === 0;
   const shownCount = done.filter((r) => r.shown).length;
   const emailedCount = done.filter((r) => r.emailed).length;
@@ -134,11 +138,12 @@ export default function Results() {
 
   function downloadGrades() {
     const lines: (string | number | null)[][] = [['Name', 'Email', 'Status', 'Set', 'Grading', 'Marks', 'Violation points', 'Final grade', 'Max',
-      'Warnings', 'Serious', 'Decision', 'Note', 'On dashboard', 'Emailed', 'Submitted']];
+      'Serious violations', 'Screenshot attempts', 'Browser / tab switches', 'Fullscreen exits', 'Technical issues', 'Decision', 'Note', 'On dashboard', 'Emailed', 'Submitted']];
     for (const r of rows) {
       lines.push([r.leftCourse ? `${r.name} (left the course)` : r.name, r.email, statusText(r), r.set,
         r.status !== 'submitted' ? '' : r.toMark ? 'mark needed' : 'marked', r.marks, r.adjust ?? 0, r.score, r.maxScore,
-        r.warnings, r.serious, !hasWarnings(r) ? '' : needsDecision(r.warnings, r.serious, r.review) ? 'not decided' : (r.adjust ?? 0) < 0 ? 'points taken' : 'no penalty',
+        r.serious, r.attempts?.screenshots ?? 0, r.attempts?.switches ?? 0, r.attempts?.fullscreen ?? 0, r.attempts?.technical ?? 0,
+        !hasSerious(r) ? '' : needsDecision(r.serious, r.review) ? 'not decided' : (r.adjust ?? 0) < 0 ? 'points taken' : 'no penalty',
         r.reviewNote ?? '', r.shown ? 'yes' : '', r.emailed ? 'yes' : '', r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '']);
     }
     downloadCsv(`results-${title || id}.csv`, toCsv(lines));
@@ -146,7 +151,7 @@ export default function Results() {
 
   async function send(way: 'dashboard' | 'email') {
     const what = way === 'dashboard' ? 'Put every student\'s final grade on their dashboard?' : 'Email every student their final grade?';
-    const extra = undecided ? `\n\n${plural(undecided, 'student')} with warnings ${undecided === 1 ? 'has' : 'have'} no decision: they keep their grade (no penalty).` : '';
+    const extra = undecided ? `\n\n${plural(undecided, 'student')} with serious violations ${undecided === 1 ? 'has' : 'have'} no decision: they keep their grade (no penalty).` : '';
     if (!confirm(`${what}${extra}\n\nEach student sees only their own grade, and nobody gets it twice.`)) return;
     setSending(way); setSendMsg(null);
     const res = await fetch(`/api/teacher/exams/${id}/release`, {
@@ -163,12 +168,12 @@ export default function Results() {
   const sorted = [...rows].filter(sat).sort((a, b) =>
     sort === 'name' ? a.name.localeCompare(b.name)
       : sort === 'score' ? (b.score ?? -1) - (a.score ?? -1)
-      // most to do first: marking needed, then warnings not decided, then the most serious
+      // most to do first: marking needed, then serious not decided, then the most serious
       : (Number(b.toMark > 0) - Number(a.toMark > 0))
-        || (Number(needsDecision(b.warnings, b.serious, b.review)) - Number(needsDecision(a.warnings, a.serious, a.review)))
-        || (b.serious - a.serious) || (b.warnings - a.warnings) || a.name.localeCompare(b.name));
+        || (Number(needsDecision(b.serious, b.review)) - Number(needsDecision(a.serious, a.review)))
+        || (b.serious - a.serious) || a.name.localeCompare(b.name));
   const notSat = rows.filter((r) => !sat(r)).sort((a, b) => a.name.localeCompare(b.name)); // at the bottom
-  const COLS = 7;
+  const COLS = 8;
 
   return (
     <main className="page">
@@ -198,7 +203,7 @@ export default function Results() {
         <div className="stat"><div className="stat-value">{done.length}<span className="text-base font-medium text-slate-500"> / {rows.length}</span></div><div className="stat-label">handed in{ended && notSat.length ? ` · ${notSat.length} absent` : ''}</div></div>
         <div className="stat"><div className="stat-value">{avg.toFixed(1)}</div><div className="stat-label">average grade</div></div>
         <div className="stat"><div className={`stat-value ${needMark ? 'text-amber-400' : ''}`}>{needMark}</div><div className="stat-label">mark needed</div></div>
-        <div className="stat"><div className={`stat-value ${undecided ? 'text-red-400' : ''}`}>{undecided}</div><div className="stat-label">warnings not decided</div></div>
+        <div className="stat"><div className={`stat-value ${undecided ? 'text-red-400' : ''}`}>{undecided}</div><div className="stat-label">serious not decided</div></div>
       </div>
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
 
@@ -243,13 +248,15 @@ export default function Results() {
             <thead>
               <tr>
                 <th className="p-2">Student</th><th className="p-2">Status</th><th className="p-2">Grading</th>
-                <th className="p-2">Grade</th><th className="p-2">Warnings</th><th className="p-2">Sent</th><th className="p-2" />
+                <th className="p-2">Grade</th><th className="p-2">Serious</th>
+                <th className="p-2" title="Screenshot attempts · browser / tab switches · fullscreen exits">Attempts</th>
+                <th className="p-2">Sent</th><th className="p-2" />
               </tr>
             </thead>
             <tbody>
               {sorted.map((r) => {
                 const submitted = r.status === 'submitted';
-                const pending = needsDecision(r.warnings, r.serious, r.review);
+                const pending = needsDecision(r.serious, r.review);
                 const minus = (r.adjust ?? 0) < 0;
                 return (
                   <Fragment key={r.studentId}>
@@ -270,16 +277,28 @@ export default function Results() {
                         )}
                         {r.adjust ? <span className="block text-xs text-slate-500">marks {r.marks} {r.adjust > 0 ? '+' : '−'} {Math.abs(r.adjust)}</span> : null}
                       </td>
-                      <td className="p-2" onClick={(e) => { if (submitted && hasWarnings(r)) { e.stopPropagation(); setOpen(open === r.studentId ? null : r.studentId); } }}>
-                        {!hasWarnings(r) ? (r.attemptId ? <span className="text-xs text-slate-500">none</span> : null) : (
+                      <td className="p-2" onClick={(e) => { if (submitted && hasSerious(r)) { e.stopPropagation(); setOpen(open === r.studentId ? null : r.studentId); } }}>
+                        {!hasSerious(r) ? (r.attemptId ? <span className="text-xs text-slate-500">none</span> : null) : (
                           <span className={`flex flex-wrap items-center gap-1 ${submitted ? 'cursor-pointer' : ''}`} title={submitted ? 'Tap to decide: no penalty or take away points' : undefined}>
-                            {/* red / amber until decided, then grey */}
-                            {r.serious > 0 && <span className={`badge ${pending ? 'badge-bad' : 'opacity-60'}`}>{r.serious} serious</span>}
-                            {r.warnings > 0 && <span className={`badge ${pending ? 'badge-warn' : 'opacity-60'}`}>{plural(r.warnings, 'warning')}</span>}
+                            {/* red until decided, then grey */}
+                            <span className={`badge ${pending ? 'badge-bad' : 'opacity-60'}`}>{r.serious} serious</span>
                             {submitted && (pending
                               ? <span className="text-xs text-blue-300 underline">decide</span>
                               : minus ? <span className="badge badge-info" title="Violation points taken away">−{Math.abs(r.adjust ?? 0)} given</span>
                               : <span className="badge badge-ok" title="You decided: no penalty">✓ no penalty</span>)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-2 text-xs">
+                        {!r.attempts || !r.attemptId ? <span className="text-slate-500">—</span> : (
+                          <span className="flex flex-wrap gap-1">
+                            {ATTEMPT_KEYS.map((k) => (
+                              <span key={k} title={ATTEMPT_COUNTERS[k].label}
+                                className={`badge tabular-nums ${r.attempts![k] ? '' : 'opacity-40'}`}>{ATTEMPT_COUNTERS[k].short} {r.attempts![k]}</span>
+                            ))}
+                            {r.attempts.technical > 0 && (
+                              <span className="badge badge-info" title="Lost connection: a technical issue, not a violation">📶 technical issue</span>
+                            )}
                           </span>
                         )}
                       </td>

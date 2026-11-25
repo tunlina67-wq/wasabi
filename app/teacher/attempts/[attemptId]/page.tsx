@@ -58,7 +58,7 @@ export default function AttemptReportPage() {
   const [decision, setDecision] = useState('pending');
   const [adjust, setAdjust] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
-  const [onlyImportant, setOnlyImportant] = useState(false);
+  const [onlyImportant, setOnlyImportant] = useState(true); // serious events and snapshots first
   const [big, setBig] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
   const [zipping, setZipping] = useState(false);
@@ -105,7 +105,8 @@ export default function AttemptReportPage() {
   const unsavedMarks = r.questions.some((q) => (marks[q.id] ?? '') !== (q.score == null ? '' : String(q.score)));
   const toMark = r.questions.filter((q) => q.type === 'paragraph' && (marks[q.id] ?? '') === '' && q.answer?.text?.trim()).length;
   const count = (lvl: Ev['level']) => r.events.filter((e) => e.level === lvl).length;
-  const events = onlyImportant ? r.events.filter((e) => e.level !== 'note' || e.type.endsWith('_snapshot')) : r.events;
+  const events = onlyImportant
+    ? r.events.filter((e) => e.level === 'serious' || e.type.endsWith('_snapshot') || e.type === 'connection_lost') : r.events;
   const snapOf = (e: Ev) => (e.details?.snapshotId ? Number(e.details.snapshotId) : null);
   const sugg = SUGGEST[r.suggestion.rating];
 
@@ -136,7 +137,6 @@ export default function AttemptReportPage() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="stat px-4 text-center"><div className="stat-value">{finalMark}<span className="text-base font-medium text-slate-500">/{r.marks.max}</span></div><div className="stat-label">final mark</div></div>
           <div className="stat px-4 text-center"><div className="stat-value text-red-400">{count('serious')}</div><div className="stat-label">serious</div></div>
-          <div className="stat px-4 text-center"><div className="stat-value text-amber-400">{count('warning')}</div><div className="stat-label">warnings</div></div>
           <button disabled={zipping} className="btn self-stretch" title="This student's result, answers, violations and every photo, as a zip"
             onClick={async () => {
               if (r.snapshots.some((s) => !s.purgedAt) && !confirm('Photos in this download are removed from WASABI 1 day after it finishes, to save space. Keep the zip file safe.\n\nDownload now?')) return;
@@ -222,7 +222,7 @@ export default function AttemptReportPage() {
               <h3 className="font-semibold">Timeline</h3>
               <label className="flex items-center gap-1 text-xs">
                 <input type="checkbox" checked={onlyImportant} onChange={(e) => setOnlyImportant(e.target.checked)} />
-                Only warnings, serious and snapshots
+                Only serious, snapshots and technical issues
               </label>
             </div>
             <ol className="max-h-[70vh] space-y-1 overflow-y-auto text-sm">
