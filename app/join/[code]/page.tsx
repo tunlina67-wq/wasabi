@@ -23,10 +23,14 @@ export default function JoinPage() {
   const [studentNo, setStudentNo] = useState('');
   const [sectionId, setSectionId] = useState('');
   const [name, setName] = useState('');
-  // start with the account's name (if signed in); the student can change it to the name the teacher knows
+  // start with the account's name and student ID (if signed in); the student can change them for this course
   useEffect(() => {
     let off = false;
-    fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (!off && me?.name) setName((n) => n || me.name); }).catch(() => {});
+    fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((me) => {
+      if (off || !me) return;
+      if (me.name) setName((n) => n || me.name);
+      if (me.studentNo) setStudentNo((v) => v || me.studentNo); // from the profile
+    }).catch(() => {});
     return () => { off = true; };
   }, []);
   const [busy, setBusy] = useState(false);
@@ -41,6 +45,7 @@ export default function JoinPage() {
 
   async function join() {
     if (!name.trim()) { setResult({ ok: false, text: 'Enter your name.' }); return; }
+    if (!studentNo.trim()) { setResult({ ok: false, text: 'Enter your student ID.' }); return; }
     if ((info?.sections?.length ?? 0) > 1 && !sectionId) { setResult({ ok: false, text: 'Choose your section.' }); return; }
     setBusy(true);
     setResult(null);
@@ -110,8 +115,8 @@ export default function JoinPage() {
                     <label className="block text-sm text-gray-300">Your name (as your teacher knows it)
                       <input className="auth-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={255} required />
                     </label>
-                    <label className="block text-sm text-gray-300">Student ID <span className="text-gray-500">(if you have one)</span>
-                      <input className="auth-input" placeholder="optional" value={studentNo} onChange={(e) => setStudentNo(e.target.value)} maxLength={30} />
+                    <label className="block text-sm text-gray-300">Student ID <span className="text-red-400">*</span>
+                      <input className="auth-input" value={studentNo} onChange={(e) => setStudentNo(e.target.value)} maxLength={30} required />
                     </label>
                     <button disabled={busy} onClick={join} className="auth-button">{busy ? 'Joining…' : 'Join this course'}</button>
                   </div>

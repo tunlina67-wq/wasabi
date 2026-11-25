@@ -123,6 +123,10 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
               </button>
               {menu && !viewAs && (
                 <div className="absolute right-0 mt-2 w-64 rounded-xl border p-1.5 shadow-2xl" style={{ background: 'var(--surface)' }} role="menu">
+                  <Link href="/profile" role="menuitem" onClick={() => setMenu(false)} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">
+                    <span className="block text-sm font-semibold text-slate-100">👤 My profile</span>
+                    <span className="block text-xs text-slate-400">Name, {role === 'student' ? 'student ID, ' : ''}password</span>
+                  </Link>
                   <button type="button" role="menuitem" onClick={forgetDevices} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">
                     <span className="block text-sm font-semibold text-slate-100">Forget remembered devices</span>
                     <span className="block text-xs text-slate-400">Every browser will ask for the emailed code again.</span>
@@ -130,6 +134,9 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
                 </div>
               )}
             </div>
+            {!viewAs && (
+              <Link href="/profile" className="btn px-2.5 md:hidden" aria-label="My profile" title="My profile">👤</Link>
+            )}
             {/* in a test account "Log out" takes you back to your admin account (as a real user's Log out looks) */}
             <button disabled={busy} onClick={viewAs ? backToAdmin : logout} className="btn" title={viewAs ? 'Back to your admin account' : undefined}>Log out</button>
           </div>

@@ -33,6 +33,7 @@ function SignupForm() {
     name: "",
     email: "",
     password: "",
+    studentNo: "",
     role: roleParam in ROLE_TITLE ? roleParam : "student",
   });
   const [loading, setLoading] = useState(false);
@@ -53,7 +54,7 @@ function SignupForm() {
       const res = await fetch('/api/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, studentNo: formData.role === "student" ? formData.studentNo : undefined }),
       });
 
       const data = await res.json();
@@ -124,6 +125,19 @@ function SignupForm() {
           <option value="student">Student</option>
           <option value="teacher">Individual teacher</option>
         </select>
+        {formData.role === "student" && (
+          <input
+            type="text"
+            name="studentNo"
+            placeholder="Student ID"
+            aria-label="Student ID (required)"
+            value={formData.studentNo}
+            onChange={handleChange}
+            required
+            maxLength={30}
+            className="auth-input"
+          />
+        )}
         <button type="submit" disabled={loading} className="auth-button">
           {loading ? "Signing up..." : "Sign Up"}
         </button>

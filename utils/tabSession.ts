@@ -6,7 +6,7 @@
 export const TAB_HEADER = 'x-tab-id';
 const KEY = 'wasabi.tabId';
 const PUBLIC_API = ['/api/login', '/api/signup', '/api/verify-email', '/api/logout'];
-export const PROTECTED_PAGES = ['/student', '/teacher', '/admin'];
+export const PROTECTED_PAGES = ['/student', '/teacher', '/admin', '/profile'];
 
 let memoryTabId: string | null = null; // if sessionStorage is blocked, the id lives as long as the page
 

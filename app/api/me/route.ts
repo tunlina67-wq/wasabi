@@ -26,8 +26,14 @@ export async function GET(req: NextRequest) {
       const [m]: any = await conn.execute(`SELECT master_key FROM users WHERE id = ?`, [user.id]);
       master = !!Number(m[0]?.master_key);
     }
+    // students: their own student ID (required: without one, pages send them to their profile first)
+    let studentNo: string | null = null;
+    if (user.role === 'student') {
+      const [s]: any = await conn.execute(`SELECT student_no FROM users WHERE id = ?`, [user.id]);
+      studentNo = s[0]?.student_no ?? null;
+    }
     // email: the signed-in person's own (shown read-only on join forms)
-    return NextResponse.json({ id: user.id, role: user.role, name: user.name, email: (user as { email?: string }).email ?? null, viewAs, master },
+    return NextResponse.json({ id: user.id, role: user.role, name: user.name, email: (user as { email?: string }).email ?? null, studentNo, viewAs, master },
       { headers: { 'Cache-Control': 'no-store' } });
   } finally {
     await conn.end();

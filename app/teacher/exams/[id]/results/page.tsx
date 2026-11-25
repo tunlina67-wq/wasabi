@@ -5,8 +5,8 @@
 //             "Mark needed" while a paragraph answer waits for the teacher (open the student to mark it)
 //   Serious   serious violations only, red until the teacher decides: tap them → no penalty, or take away points
 //             (+ an optional note). Once decided they turn grey with a sign: "−5 given" or "✓ no penalty". Optional.
-//   Attempts  how many screenshot attempts, browser / tab switches and fullscreen exits; 📶 = a technical issue
-//             (lost connection), never a violation.
+//             📶 = a technical issue (lost connection), never a violation. Screenshot / switch / fullscreen counts are on
+//             each student's report (and in the CSV), not in this list.
 //   Send      when every student is marked (and the exam has ended): Submit grades (dashboard) and / or Send by email.
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { downloadCsv, toCsv } from '@/utils/csvExport';
 import { downloadSecure } from '@/components/SecureImg';
 import { needsDecision } from '@/utils/gradeRelease';
-import { ATTEMPT_COUNTERS, type AttemptCounts } from '@/utils/violationReport';
+import type { AttemptCounts } from '@/utils/violationReport';
 
 type Row = {
   studentId: string; name: string; email: string; attemptId: string | null; status: string; set: string | null;
@@ -28,7 +28,6 @@ const STATUS_CLS: Record<string, string> = {
 };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const hasSerious = (r: Row) => r.serious > 0;
-const ATTEMPT_KEYS = ['screenshots', 'switches', 'fullscreen'] as const;
 
 // the violation decision for one student: no penalty, or take away points; with an optional note
 function DecidePanel({ r, onSaved, onClose }: { r: Row; onSaved: () => void; onClose: () => void }) {
@@ -173,7 +172,7 @@ export default function Results() {
         || (Number(needsDecision(b.serious, b.review)) - Number(needsDecision(a.serious, a.review)))
         || (b.serious - a.serious) || a.name.localeCompare(b.name));
   const notSat = rows.filter((r) => !sat(r)).sort((a, b) => a.name.localeCompare(b.name)); // at the bottom
-  const COLS = 8;
+  const COLS = 7;
 
   return (
     <main className="page">
@@ -249,7 +248,6 @@ export default function Results() {
               <tr>
                 <th className="p-2">Student</th><th className="p-2">Status</th><th className="p-2">Grading</th>
                 <th className="p-2">Grade</th><th className="p-2">Serious</th>
-                <th className="p-2" title="Screenshot attempts · browser / tab switches · fullscreen exits">Attempts</th>
                 <th className="p-2">Sent</th><th className="p-2" />
               </tr>
             </thead>
@@ -278,7 +276,10 @@ export default function Results() {
                         {r.adjust ? <span className="block text-xs text-slate-500">marks {r.marks} {r.adjust > 0 ? '+' : '−'} {Math.abs(r.adjust)}</span> : null}
                       </td>
                       <td className="p-2" onClick={(e) => { if (submitted && hasSerious(r)) { e.stopPropagation(); setOpen(open === r.studentId ? null : r.studentId); } }}>
-                        {!hasSerious(r) ? (r.attemptId ? <span className="text-xs text-slate-500">none</span> : null) : (
+                        {(r.attempts?.technical ?? 0) > 0 && (
+                          <span className="badge badge-info mb-1" title="Lost connection: a technical issue, not a violation">📶 technical issue</span>
+                        )}
+                        {!hasSerious(r) ? (r.attemptId ? <span className="block text-xs text-slate-500">none</span> : null) : (
                           <span className={`flex flex-wrap items-center gap-1 ${submitted ? 'cursor-pointer' : ''}`} title={submitted ? 'Tap to decide: no penalty or take away points' : undefined}>
                             {/* red until decided, then grey */}
                             <span className={`badge ${pending ? 'badge-bad' : 'opacity-60'}`}>{r.serious} serious</span>
@@ -286,19 +287,6 @@ export default function Results() {
                               ? <span className="text-xs text-blue-300 underline">decide</span>
                               : minus ? <span className="badge badge-info" title="Violation points taken away">−{Math.abs(r.adjust ?? 0)} given</span>
                               : <span className="badge badge-ok" title="You decided: no penalty">✓ no penalty</span>)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-2 text-xs">
-                        {!r.attempts || !r.attemptId ? <span className="text-slate-500">—</span> : (
-                          <span className="flex flex-wrap gap-1">
-                            {ATTEMPT_KEYS.map((k) => (
-                              <span key={k} title={ATTEMPT_COUNTERS[k].label}
-                                className={`badge tabular-nums ${r.attempts![k] ? '' : 'opacity-40'}`}>{ATTEMPT_COUNTERS[k].short} {r.attempts![k]}</span>
-                            ))}
-                            {r.attempts.technical > 0 && (
-                              <span className="badge badge-info" title="Lost connection: a technical issue, not a violation">📶 technical issue</span>
-                            )}
                           </span>
                         )}
                       </td>

@@ -22,10 +22,14 @@ export default function JoinableCourses({ courses, onJoined, onAsked, showTeache
 }) {
   const [studentNo, setStudentNo] = useState('');
   const [name, setName] = useState('');
-  // start with the account's name; the student can change it to the name the teacher knows
+  // start with the account's name and student ID (profile); the student can change them for this course
   useEffect(() => {
     let off = false;
-    fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (!off && me?.name) setName((n) => n || me.name); }).catch(() => {});
+    fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((me) => {
+      if (off || !me) return;
+      if (me.name) setName((n) => n || me.name);
+      if (me.studentNo) setStudentNo((v) => v || me.studentNo); // from the profile
+    }).catch(() => {});
     return () => { off = true; };
   }, []);
   const [section, setSection] = useState<Record<string, string>>({});
@@ -38,6 +42,7 @@ export default function JoinableCourses({ courses, onJoined, onAsked, showTeache
     const sid = secs.length === 1 ? secs[0].id : section[c.id] ?? '';
     if (secs.length > 1 && !sid) { setMsg({ ok: false, text: `Choose your section of ${c.code} first.` }); return; }
     if (!name.trim()) { setMsg({ ok: false, text: 'Enter your name.' }); return; }
+    if (!studentNo.trim()) { setMsg({ ok: false, text: 'Enter your student ID.' }); return; }
     setBusy(c.id); setMsg(null);
     try {
       const res = await fetch('/api/student/courses', {
@@ -59,8 +64,8 @@ export default function JoinableCourses({ courses, onJoined, onAsked, showTeache
         <label className="block"><span className="text-xs text-slate-400">Your name (as your teacher knows it)</span>
           <input className="auth-input mt-0.5" value={name} onChange={(e) => setName(e.target.value)} maxLength={255} required />
         </label>
-        <label className="block"><span className="text-xs text-slate-400">Student ID <span className="text-slate-500">(if you have one)</span></span>
-          <input className="auth-input mt-0.5" placeholder="optional" value={studentNo} onChange={(e) => setStudentNo(e.target.value)} maxLength={30} />
+        <label className="block"><span className="text-xs text-slate-400">Student ID <span className="text-red-400">*</span></span>
+          <input className="auth-input mt-0.5" value={studentNo} onChange={(e) => setStudentNo(e.target.value)} maxLength={30} required />
         </label>
       </div>
       {msg && <p className={`text-sm ${msg.ok ? 'text-green-400' : 'text-red-400'}`}>{msg.text}</p>}

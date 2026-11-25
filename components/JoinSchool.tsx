@@ -18,6 +18,7 @@ export default function JoinSchool({ asTeacher = false, formOnly = false, onJoin
     fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((me) => {
       if (off || !me) return;
       setName((n) => n || me.name || ''); setEmail(me.email ?? '');
+      if (me.studentNo) setStudentNo((v) => v || me.studentNo); // from the profile
     }).catch(() => {});
     return () => { off = true; };
   }, [asTeacher]);

@@ -30,6 +30,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [name, setName] = useState("");
   const [viewAs, setViewAs] = useState<{ adminName: string } | null>(null);
   const [master, setMaster] = useState(false);
+  const [needsId, setNeedsId] = useState(false);
 
   useEffect(() => {
     if (!guarded || role) return;
@@ -42,11 +43,19 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setName(me.name ?? "");
         setViewAs(me.viewAs ?? null);
         setMaster(!!me.master);
+        // a student must have a student ID (not checked in an admin's "View as" test session)
+        setNeedsId(me.role === "student" && !me.studentNo && !me.viewAs);
         setRole(me.role);
       })
       .catch(() => { if (!cancelled) window.location.replace(loginUrl()); });
     return () => { cancelled = true; };
   }, [guarded, role]);
+
+  // ...so everything else waits until it is on their profile (the profile page reloads after saving it)
+  const toProfile = guarded && needsId && !path.startsWith("/profile");
+  useEffect(() => {
+    if (toProfile) router.replace("/profile?need=studentNo");
+  }, [toProfile, router]);
 
   // a request was refused: if this tab is now signed in as someone else, reload so the page shows the real account
   useEffect(() => {
@@ -74,7 +83,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, [wrongRole, role, router]);
 
   if (!guarded) return <>{children}</>;
-  if (!role || wrongRole) {
+  if (!role || wrongRole || toProfile) {
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-sm text-slate-400">
         <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-slate-600 border-t-blue-500" />

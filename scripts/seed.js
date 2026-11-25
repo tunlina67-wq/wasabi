@@ -29,9 +29,9 @@ if (password.length < 8) { console.error('SEED_PASSWORD needs at least 8 charact
 const ACCOUNTS = [
   { name: 'Demo Admin', email: `admin@${domain}`, role: 'admin', master: 1 },
   { name: 'Demo Teacher', email: `teacher@${domain}`, role: 'teacher', master: 0 },
-  { name: 'Student One', email: `student1@${domain}`, role: 'student', master: 0 },
-  { name: 'Student Two', email: `student2@${domain}`, role: 'student', master: 0 },
-  { name: 'Student Three', email: `student3@${domain}`, role: 'student', master: 0 },
+  { name: 'Student One', email: `student1@${domain}`, role: 'student', master: 0, studentNo: 'S0001' },
+  { name: 'Student Two', email: `student2@${domain}`, role: 'student', master: 0, studentNo: 'S0002' },
+  { name: 'Student Three', email: `student3@${domain}`, role: 'student', master: 0, studentNo: 'S0003' },
 ];
 
 (async () => {
@@ -53,14 +53,15 @@ const ACCOUNTS = [
       if (rows[0]) {
         await conn.execute(
           `UPDATE users SET name = ?, password_hash = ?, status = 'active', email_verified_at = COALESCE(email_verified_at, NOW()),
-                  two_step_exempt = 1, failed_logins = 0, locked_until = NULL, master_key = ? WHERE id = ?`,
-          [a.name, hash, a.master, rows[0].id]);
+                  two_step_exempt = 1, failed_logins = 0, locked_until = NULL, master_key = ?,
+                  student_no = COALESCE(student_no, ?) WHERE id = ?`,
+          [a.name, hash, a.master, a.studentNo ?? null, rows[0].id]);
         console.log(`  reset    ${a.role.padEnd(7)} ${a.email}`);
       } else {
         await conn.execute(
-          `INSERT INTO users (id, name, email, password_hash, role, status, email_verified_at, two_step_exempt, master_key)
-           VALUES (?, ?, ?, ?, ?, 'active', NOW(), 1, ?)`,
-          [crypto.randomUUID(), a.name, a.email, hash, a.role, a.master]);
+          `INSERT INTO users (id, name, email, password_hash, role, status, email_verified_at, two_step_exempt, master_key, student_no)
+           VALUES (?, ?, ?, ?, ?, 'active', NOW(), 1, ?, ?)`,
+          [crypto.randomUUID(), a.name, a.email, hash, a.role, a.master, a.studentNo ?? null]);
         console.log(`  created  ${a.role.padEnd(7)} ${a.email}`);
       }
     }

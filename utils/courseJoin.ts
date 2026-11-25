@@ -12,6 +12,7 @@ export type JoinResult = { ok: true; status: 'joined' | 'pending'; message: stri
 import { defaultSection } from '@/utils/access';
 import { checkRoster } from '@/utils/rosterMatch';
 import { notify } from '@/utils/notify';
+import { cleanStudentNo } from '@/utils/studentNo';
 
 export async function joinCourse(conn: any, user: { id: string; role: string }, o: {
   courseId: string; batchId?: string | null; sectionId?: string | null; studentNo?: string | null; givenName?: string | null;
@@ -48,7 +49,7 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
   if (mine[0] && mine[0].batch_id === batchId) return { ok: false, error: 'You are already in this course', status: 409 };
 
   // the course's own student list
-  const [[me]]: any = await conn.execute(`SELECT email, name FROM users WHERE id = ?`, [user.id]);
+  const [[me]]: any = await conn.execute(`SELECT email, name, student_no FROM users WHERE id = ?`, [user.id]);
   // this term's list only: an older term's list never lets anyone in
   const [listed]: any = await conn.execute(
     `SELECT r.id, r.name, r.section_id, r.student_no, s.name AS section_name FROM course_roster r
@@ -58,7 +59,14 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
   // the name the student gives for this course (their account name if they leave it as it is); the email is the verified part
   const givenName = (o.givenName?.trim() || me.name || '').slice(0, 255);
   if (!givenName) return { ok: false, error: 'Enter your name', status: 400 };
-  const check = checkRoster(row, { name: givenName, studentNo: o.studentNo?.trim() || null, sectionId: o.sectionId ?? null });
+  // the student ID is required: the one typed for this course, else the one on the student's profile
+  let givenNo: string | null = null;
+  if (o.studentNo?.trim()) {
+    const c = cleanStudentNo(o.studentNo);
+    if (!c.ok) return { ok: false, error: c.error, status: 400 };
+    givenNo = c.value;
+  } else givenNo = me.student_no || null;
+  const check = checkRoster(row, { name: givenName, studentNo: givenNo, sectionId: o.sectionId ?? null });
 
   let sectionId = o.sectionId ?? row?.section_id ?? null;
   if (sectionId) {
@@ -66,16 +74,15 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
     if (!s[0]) sectionId = null; // a section of another batch does not apply
   }
   if (!sectionId) sectionId = await defaultSection(conn, batchId);
-  const studentNo = (o.studentNo?.trim() || (check.match ? row?.student_no : null) || schoolStudentNo || '').slice(0, 30);
+  const studentNo = (givenNo || (check.match ? row?.student_no : null) || schoolStudentNo || '').slice(0, 30);
+  if (!studentNo) return { ok: false, error: 'Enter your student ID (you can also save it on your profile)', status: 400 };
 
   // on the list: only a full match (email + name + ID) joins at once; anything else waits for the teacher
   const auto = (o.autoApprove === 'members' && !!course.org_id) || (o.autoApprove !== 'none' && check.match);
-  // No student ID is fine (the request goes to the teacher with the name). An ID can't belong to two students of the same
-  // course in the same term (a class has no shared IDs); in another term or another course the same ID is fine.
-  if (studentNo) {
-    const taken = await studentIdTaken(conn, o.courseId, batchId, studentNo, user.id);
-    if (taken) return { ok: false, status: 409, error: `Student ID ${studentNo} is already used by another student in this course this term. Check your ID, or ask your teacher.` };
-  }
+  // An ID can't belong to two students of the same course in the same term (a class has no shared IDs);
+  // in another term or another course the same ID is fine.
+  const taken = await studentIdTaken(conn, o.courseId, batchId, studentNo, user.id);
+  if (taken) return { ok: false, status: 409, error: `Student ID ${studentNo} is already used by another student in this course this term. Check your ID, or ask your teacher.` };
 
   await conn.execute(
     `INSERT INTO course_join_requests (course_id, student_id, student_no, status, batch_id, section_id, decided_at, given_name)

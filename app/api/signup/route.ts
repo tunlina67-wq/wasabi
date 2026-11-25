@@ -1,5 +1,5 @@
 // app/api/signup/route.ts
-// POST { name, email, password, role }   (header X-Tab-Id required)
+// POST { name, email, password, role, studentNo }   (header X-Tab-Id required; studentNo is required for students)
 // Creates an UNVERIFIED account, emails a 6-digit code and starts the code step for this tab (same as login).
 // No session here: the user is logged in only after /api/verify-email accepts the code.
 // role 'admin' is a REQUEST: the account starts as 'pending' and an active admin must approve it on /admin/users.
@@ -13,6 +13,7 @@ import { issueVerificationCode } from '@/utils/emailVerification';
 import { getTabId } from '@/utils/auth';
 import { setChallengeCookie } from '@/utils/session';
 import { PROTOTYPE } from '@/utils/plans';
+import { cleanStudentNo } from '@/utils/studentNo';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 // prototype: no admin requests from sign-up (the admin comes from scripts/seed.js)
@@ -36,6 +37,13 @@ export async function POST(request: Request) {
   if (password.length < 8 || Buffer.byteLength(password) > 72) return bad('The password needs 8 to 72 characters');
   if (role === 'organization') return bad('Schools are set up by our team. Please use "Contact us for your school".');
   if (!SIGNUP_ROLES.includes(role)) return bad('Choose student or teacher');
+  // students: the student ID is required
+  let studentNo: string | null = null;
+  if (role === 'student') {
+    const no = cleanStudentNo(body.studentNo);
+    if (!no.ok) return bad(no.error);
+    studentNo = no.value;
+  }
   if (!(await domainAcceptsMail(email))) return bad('That email domain cannot receive mail. Check the address for typos.');
 
   const connection = await getConnection();
@@ -52,9 +60,9 @@ export async function POST(request: Request) {
     const passwordHash = await bcrypt.hash(password, 10);
     try {
       await connection.execute(
-        `INSERT INTO users (id, name, email, password_hash, role, status, email_verified_at, two_step_exempt)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, 0)`,
-        [id, name, email, passwordHash, role, role === 'admin' ? 'pending' : 'active']);
+        `INSERT INTO users (id, name, email, password_hash, role, status, email_verified_at, two_step_exempt, student_no)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, 0, ?)`,
+        [id, name, email, passwordHash, role, role === 'admin' ? 'pending' : 'active', studentNo]);
     } catch (e: any) {
       if (e?.code === 'ER_DUP_ENTRY') return bad('Email already registered', 409);
       throw e;
