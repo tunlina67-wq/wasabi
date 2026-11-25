@@ -56,6 +56,97 @@ function action(e: Exam, p: Phase): { label: string; primary: boolean } | null {
   if (p === 'ready') return e.light ? { label: 'Open', primary: false } : { label: e.myStatus === 'ready' ? 'Back to the waiting room →' : 'Join waiting room →', primary: true };
   return null;
 }
+
+// how near the exam is, as a hue: 0 red (running, or within ~12 h) → ~50 yellow (~5 days) → 120 green (10+ days)
+function urgencyHue(e: Exam, p: Phase, now: number): number | null {
+  if (p === 'live' || p === 'ready' || e.myStatus === 'in_progress') return 0;
+  if (!e.startTime) return null;
+  const hrs = (new Date(e.startTime).getTime() - now) / 3_600_000;
+  return Math.round(120 * Math.min(1, Math.max(0, (hrs - 12) / (240 - 12))));
+}
+// "Open now" / "Today" / "Tomorrow" / "In 5 days"
+function nearLabel(e: Exam, p: Phase, now: number) {
+  if (p === 'live' || e.myStatus === 'in_progress') return 'Open now';
+  if (p === 'ready') return 'Waiting room open';
+  if (!e.startTime) return 'Time not set';
+  const day = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = Math.round((day(new Date(e.startTime).getTime()) - day(now)) / 86_400_000);
+  return days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+}
+
+// one exam card: the essentials folded; hover, tap or focus unfolds the description and the rules
+function ExamCard({ e, p, now, i, z, open, onOpen }: { e: Exam; p: Phase; now: number; i: number; z: number; open: boolean; onOpen: () => void }) {
+  const start = e.startTime ? new Date(e.startTime).getTime() : null;
+  const end = e.endTime ? new Date(e.endTime).getTime() : start ? start + e.durationMinutes * 60000 : null;
+  const act = action(e, p);
+  const hue = urgencyHue(e, p, now);
+  const live = p === 'live' || e.myStatus === 'in_progress';
+  const roomOpens = start ? start - READY_ROOM_MINUTES * 60000 : null;
+  const left = live ? (end ? end - now : null) : start ? start - now : null;
+  const big = left === null ? '—' : left > 48 * 3_600_000 ? `${Math.round(left / 86_400_000)} days` : countdown(left);
+  const style = { '--h': hue ?? 220, '--s': hue === null ? '15%' : '85%', '--i': i, zIndex: open ? 50 : z } as React.CSSProperties;
+  return (
+    <li className="exam-card" data-open={open} style={style} onMouseEnter={onOpen} onClick={onOpen} onFocus={onOpen}>
+      <span className="exam-card-bar" aria-hidden />
+      <div className="flex flex-wrap items-center justify-between gap-4 px-5 pb-4 pt-5">
+        <div className="min-w-0 flex-1">
+          <p className="exam-card-accent flex items-center gap-2 text-xs font-semibold uppercase tracking-wider">
+            {(live || p === 'ready') && <span className="exam-live-dot" aria-hidden />}
+            {nearLabel(e, p, now)} <span className="text-slate-500">·</span> <span className="text-slate-300">{e.course.code}</span>
+          </p>
+          <h3 className="mt-1 truncate text-xl font-bold text-slate-50">{e.title}</h3>
+          <p className="mt-0.5 text-sm text-slate-400">{when(e.startTime)} · {e.durationMinutes} min</p>
+        </div>
+        <div className="text-right">
+          <p className="text-[11px] uppercase tracking-wide text-slate-400">{live ? 'ends in' : start ? 'starts in' : ''}</p>
+          <p className="exam-card-time text-2xl font-bold tabular-nums">{big}</p>
+        </div>
+      </div>
+      <div className="exam-more"><div>
+        <div className="exam-more-inner px-5 pb-5 pt-4">
+          <p className="text-sm text-slate-400">{e.course.name}</p>
+          {e.description && <p className="mt-2 whitespace-pre-line text-sm text-slate-200">{e.description}</p>}
+          <p className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Rules for this exam</p>
+          <div className="flex flex-wrap gap-1.5">
+            <span className="exam-chip exam-chip-strong">{e.modeLabel}</span>
+            <span className="exam-chip">{e.phoneAllowed ? '📱 Phone or computer' : '💻 Computer only'}</span>
+            {e.rulesOn.map((x) => <span key={x} className="exam-chip">{x}</span>)}
+          </div>
+          <p className="mt-3 text-xs text-slate-400">
+            {e.light ? 'Light test: no waiting room or code. Press Start when it begins.'
+              : `Waiting room opens ${READY_ROOM_MINUTES} min before${roomOpens ? ` (${hhmm(new Date(roomOpens).toISOString())})` : ''}. Your teacher gives the exam code at the start.`}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+            <Link href={`/student/exams/${e.id}`} className="btn px-4 py-1.5 text-sm">Details</Link>
+            {act && <Link href={`/student/exams/${e.id}`} className={`${act.primary ? 'auth-button' : 'btn'} mt-0 w-auto px-5 py-1.5 text-sm`}>{act.label}</Link>}
+          </div>
+        </div>
+      </div></div>
+    </li>
+  );
+}
+
+// the upcoming exams as a stack of cards, nearest on top; the nearest is open until another is pointed at
+function ExamDeck({ items, now }: { items: { e: Exam; p: Phase }[]; now: number }) {
+  const [pick, setPick] = useState<string | null>(null);
+  const openId = pick && items.some((x) => x.e.id === pick) ? pick : items[0]?.e.id;
+  return (
+    <section>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Coming up</h2>
+        <span className="flex items-center gap-2 text-xs text-slate-400" title="The colour shows how near the exam is">
+          soon <span className="urgency-scale h-1.5 w-16 rounded-full" /> later
+        </span>
+      </div>
+      <ul className="exam-deck" onMouseLeave={() => setPick(null)}>
+        {items.map(({ e, p }, i) => (
+          <ExamCard key={e.id} e={e} p={p} now={now} i={i} z={items.length - i} open={openId === e.id} onOpen={() => setPick(e.id)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function StudentDashboard() {
   const router = useRouter();
   const [exams, setExams] = useState<Exam[]>([]);
@@ -199,77 +290,9 @@ export default function StudentDashboard() {
             </p>
           )}
 
-          {/* ---------- the next exam ---------- */}
-          {current[0] ? (() => {
-            const { e, p } = current[0];
-            const start = e.startTime ? new Date(e.startTime).getTime() : null;
-            const end = e.endTime ? new Date(e.endTime).getTime() : start ? start + e.durationMinutes * 60000 : null;
-            const act = action(e, p);
-            const roomOpens = start ? start - READY_ROOM_MINUTES * 60000 : null;
-            return (
-              <section className="overflow-hidden rounded-2xl border" style={{ background: 'linear-gradient(120deg, rgb(37 99 235 / 0.22), rgb(14 165 233 / 0.07) 60%, var(--surface))', borderColor: 'rgb(59 130 246 / 0.4)' }}>
-                <div className="flex flex-wrap items-center justify-between gap-5 p-5">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-blue-300">Next exam · {e.course.code} – {e.course.name}</p>
-                    <h2 className="mt-1 text-2xl font-bold">{e.title}</h2>
-                    <p className="mt-1 text-sm text-slate-300">{when(e.startTime)} · {e.durationMinutes} min · {e.modeLabel}</p>
-                    <p className="mt-2 text-xs text-slate-400">
-                      {e.light ? 'Light test: no waiting room or code. Press Start when it begins.'
-                        : `Waiting room opens ${READY_ROOM_MINUTES} min before${roomOpens ? ` (${hhmm(new Date(roomOpens).toISOString())})` : ''}. Your teacher gives the exam code at the start.`}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    {p === 'live' ? (
-                      <>
-                        <p className="text-xs uppercase tracking-wide text-green-300">open now · ends in</p>
-                        <p className="text-3xl font-bold tabular-nums text-white">{end ? countdown(end - now) : '—'}</p>
-                      </>
-                    ) : start ? (
-                      <>
-                        <p className="text-xs uppercase tracking-wide text-slate-400">starts in</p>
-                        <p className="text-3xl font-bold tabular-nums text-white">{countdown(start - now)}</p>
-                      </>
-                    ) : <p className="text-lg text-slate-300">Time not set yet</p>}
-                    {act && <Link href={`/student/exams/${e.id}`} className={`${act.primary ? 'auth-button' : 'btn'} mt-3 w-auto px-6`}>{act.label}</Link>}
-                  </div>
-                </div>
-                {e.rulesOn.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 border-t px-5 py-3" style={{ borderColor: 'rgb(59 130 246 / 0.25)' }}>
-                    <span className="badge badge-accent">{e.phoneAllowed ? 'Phone or computer' : 'Computer only'}</span>
-                    {e.rulesOn.slice(0, 8).map((x) => <span key={x} className="badge">{x}</span>)}
-                    {e.rulesOn.length > 8 && <Link href={`/student/exams/${e.id}`} className="badge">+{e.rulesOn.length - 8} more</Link>}
-                  </div>
-                )}
-              </section>
-            );
-          })() : !nothingYet && (
+          {/* ---------- the upcoming exams: a stack of cards, coloured by how near they are ---------- */}
+          {current.length > 0 ? <ExamDeck items={current} now={now} /> : !nothingYet && (
             <p className="rounded-xl border border-dashed p-6 text-center text-sm text-slate-400">No exam coming up{tabs.length > 1 ? ' here' : ''}. New ones appear by themselves, and you get a notification and an email.</p>
-          )}
-
-          {current.length > 1 && (
-            <section>
-              <h2 className="mb-3 text-lg font-semibold">Also coming up</h2>
-              <ul className="divide-y overflow-hidden rounded-xl border" style={{ background: 'var(--surface)' }}>
-                {current.slice(1).map(({ e, p }) => {
-                  const act = action(e, p);
-                  const start = e.startTime ? new Date(e.startTime).getTime() : null;
-                  return (
-                    <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-blue-400">{e.course.code}</p>
-                        <p className="font-semibold">{e.title}</p>
-                        <p className="text-xs text-slate-400">{when(e.startTime)} · {e.durationMinutes} min · {e.modeLabel}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        {start && p !== 'live' && <span className="font-mono text-sm tabular-nums text-slate-300">{countdown(start - now)}</span>}
-                        {act ? <Link href={`/student/exams/${e.id}`} className={`${act.primary ? 'auth-button' : 'btn'} mt-0 w-auto px-4 py-1.5 text-sm`}>{act.label}</Link>
-                          : <Link href={`/student/exams/${e.id}`} className="btn px-3 py-1 text-xs">Details</Link>}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
           )}
 
           <section>

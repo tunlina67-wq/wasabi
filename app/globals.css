@@ -212,3 +212,46 @@
 /* Edge / IE draw their own eye and clear (×) buttons inside password fields; ours is the only one */
 input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear { display: none; }
+
+/* ---------- student dashboard: the stack of upcoming exam cards ----------
+   Each card has its own hue (--h): red when the exam is near or running, through yellow, to green when it is far.
+   Cards overlap like a deck; the open one (hover / tap / focus) lifts and unfolds its details. */
+.exam-deck { display: flex; flex-direction: column; list-style: none; padding: 0; }
+.exam-card {
+  --s: 85%;
+  position: relative; overflow: hidden; cursor: pointer; border-radius: 1rem;
+  border: 1px solid hsl(var(--h) var(--s) 55% / .35);
+  background: linear-gradient(135deg, hsl(var(--h) var(--s) 50% / .17), var(--surface) 58%);
+  box-shadow: 0 12px 26px -16px rgb(0 0 0 / .9);
+  transform: scale(.975); opacity: .9;
+  transition: transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s, margin .45s cubic-bezier(.2,.8,.2,1), opacity .35s, border-color .35s;
+  animation: exam-in .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 80ms);
+}
+.exam-card + .exam-card { margin-top: -14px; }
+.exam-card[data-open="true"] {
+  transform: translateY(-3px) scale(1); opacity: 1;
+  border-color: hsl(var(--h) var(--s) 60% / .7);
+  box-shadow: 0 22px 44px -18px hsl(var(--h) var(--s) 50% / .55), 0 0 0 1px hsl(var(--h) var(--s) 60% / .25);
+}
+.exam-card[data-open="true"]:not(:first-child), .exam-card[data-open="true"] + .exam-card { margin-top: 12px; }
+.exam-card-bar { position: absolute; inset: 0 auto 0 0; width: 4px; background: hsl(var(--h) var(--s) 55%); }
+.exam-card-accent { color: hsl(var(--h) var(--s) 70%); }
+.exam-card-time { color: hsl(var(--h) var(--s) 72%); }
+.exam-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s cubic-bezier(.2,.8,.2,1); }
+.exam-more > div { overflow: hidden; min-height: 0; }
+.exam-card[data-open="true"] .exam-more { grid-template-rows: 1fr; }
+.exam-more-inner { border-top: 1px solid hsl(var(--h) var(--s) 55% / .2); opacity: 0; transform: translateY(-6px); transition: opacity .3s, transform .4s; }
+.exam-card[data-open="true"] .exam-more-inner { opacity: 1; transform: none; transition-delay: .1s; }
+.exam-chip {
+  display: inline-flex; align-items: center; border-radius: 999px; padding: .15rem .65rem; font-size: .75rem;
+  border: 1px solid hsl(var(--h) var(--s) 60% / .3); background: hsl(var(--h) var(--s) 55% / .08); color: hsl(var(--h) var(--s) 84%);
+}
+.exam-chip-strong { background: hsl(var(--h) var(--s) 55% / .22); font-weight: 600; }
+.exam-live-dot { width: .5rem; height: .5rem; border-radius: 999px; background: hsl(var(--h) var(--s) 60%); animation: exam-pulse 1.6s ease-out infinite; }
+.urgency-scale { background: linear-gradient(90deg, hsl(0 85% 55%), hsl(48 90% 55%), hsl(120 65% 45%)); }
+@keyframes exam-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes exam-pulse { 0% { box-shadow: 0 0 0 0 hsl(var(--h) var(--s) 60% / .7); } 100% { box-shadow: 0 0 0 9px hsl(var(--h) var(--s) 60% / 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .exam-card, .exam-more, .exam-more-inner { animation: none; transition: none; }
+  .exam-live-dot { animation: none; }
+}
