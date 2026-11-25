@@ -2,7 +2,7 @@
 // app/teacher/courses/page.tsx — the teacher's courses (from the dashboard's Courses card)
 // Search, add a course, and for each course: open it, edit it (its Edit course tab) or delete it. A course whose
 // students already sat an exam can't be deleted (their grades and evidence are kept): the server says so.
-// The student list (every student of these courses) is one link away.
+// Each course's Students button opens that course's own student list (its Students tab).
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -22,7 +22,6 @@ export default function TeacherCourses() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const shown = t.spaceCourses.filter((c) => `${c.code} ${c.name} ${c.semester} ${c.active_batch ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const students = t.spaceCourses.reduce((n, c) => n + Number(c.student_count), 0);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -98,13 +97,17 @@ export default function TeacherCourses() {
                   <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{c.code}{c.active_batch ? ` · ${c.active_batch}` : ''}</span>
                   <span className="block truncate font-semibold text-slate-100 group-hover:text-blue-300">{c.name}</span>
                   <span className="block text-xs text-slate-400">
-                    {c.student_count} students · {c.exam_count} exams
+                    {c.exam_count} exam{Number(c.exam_count) === 1 ? '' : 's'}
                     {c.my_sections && <span className="badge badge-info ml-1.5">{Number(c.section_only) ? 'you teach' : 'you also teach'} section {c.my_sections}</span>}
                     {pending > 0 && <span className="badge badge-warn ml-1.5">{pending} waiting to join</span>}
                   </span>
                 </Link>
                 <span className="flex shrink-0 gap-1.5">
-                  <Link href={`/teacher/courses/${c.id}`} className="btn px-3 py-1 text-sm">Open</Link>
+                  {/* this course's students (its Students tab), with how many there are */}
+                  <Link href={`/teacher/courses/${c.id}?tab=students`} className="btn px-3 py-1 text-sm" title={`Students of ${c.code}`}>
+                    👥 {c.student_count} student{Number(c.student_count) === 1 ? '' : 's'}
+                    {pending > 0 && <span className="badge badge-warn ml-1.5">+{pending}</span>}
+                  </Link>
                   {!Number(c.section_only) && <Link href={`/teacher/courses/${c.id}?tab=settings`} className="btn px-3 py-1 text-sm">✏️ Edit</Link>}
                   {!Number(c.section_only) && (
                     <button onClick={() => remove(c)} disabled={busy === c.id} className="btn px-3 py-1 text-sm text-red-300 hover:border-red-500/60">
@@ -117,13 +120,6 @@ export default function TeacherCourses() {
           })}
         </ul>
       )}
-
-      {/* every student of these courses */}
-      <Link href={`/teacher/students${t.space === 'personal' ? '' : `?space=${encodeURIComponent(t.space)}`}`}
-        className="group mt-4 flex items-center justify-between gap-3 rounded-xl border px-5 py-3 text-sm transition hover:border-blue-500/60" style={{ background: 'var(--surface)' }}>
-        <span>👥 <b className="text-slate-100">Student list</b> <span className="text-slate-400">· {students} student{students === 1 ? '' : 's'} in these courses</span></span>
-        <span className="text-blue-400 transition group-hover:translate-x-0.5">→</span>
-      </Link>
     </main>
   );
 }
