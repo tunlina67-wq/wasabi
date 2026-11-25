@@ -4,7 +4,9 @@
 // components/AuthGate.tsx); teachers: a short bio. And a password change.
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import PasswordInput from '@/components/PasswordInput';
+import TeacherIdChip from '@/components/TeacherIdChip';
 import { cleanStudentNo, STUDENT_NO_MAX } from '@/utils/studentNo';
 
 type Profile = { id: string; name: string; email: string; role: 'student' | 'teacher' | 'admin'; studentNo: string | null; bio: string | null; createdAt: string; testAccount?: boolean };
@@ -130,6 +132,12 @@ function ProfilePage() {
               required maxLength={STUDENT_NO_MAX} placeholder="e.g. 6512345" autoFocus={missingId} />
             <span className="text-xs text-slate-500">Required. It is filled in for you when you join a course or a school.</span>
           </label>
+        )}
+        {p.role === 'teacher' && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <TeacherIdChip large />
+            <Link href={`/t/${encodeURIComponent(p.id)}`} className="btn px-3 py-1 text-sm" title="What students see when they look you up">My public page →</Link>
+          </div>
         )}
         {p.role === 'teacher' && (
           <label className="block"><span className="text-sm text-slate-400">About me <span className="text-slate-500">(shown on your public teacher page)</span></span>
