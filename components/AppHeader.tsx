@@ -34,12 +34,6 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
 
-  async function forgetDevices() {
-    if (!confirm('Forget every remembered device? Each browser, this one too, will need the emailed code at the next login.')) return;
-    const r = await fetch('/api/account/devices', { method: 'DELETE' });
-    setMenu(false);
-    alert(r.ok ? 'Done. All remembered devices are forgotten.' : 'Could not do that right now.');
-  }
   const links = [...(NAV[role] ?? []), ...(master ? [{ href: '/admin/test-accounts', label: '🔑 Test accounts', match: /^\/admin\/test-accounts/ }] : [])];
   const home = links[0]?.href ?? '/';
   const currentView = role === 'student' ? 'student' : path.startsWith('/teacher/school') ? 'school_admin' : 'teacher';
@@ -130,16 +124,12 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
                   <Link href="/profile?tab=password" role="menuitem" onClick={() => setMenu(false)} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">
                     <span className="block text-sm font-semibold text-slate-100">🔒 Change password</span>
                   </Link>
-                  <button type="button" role="menuitem" onClick={forgetDevices} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">
-                    <span className="block text-sm font-semibold text-slate-100">Forget remembered devices</span>
-                    <span className="block text-xs text-slate-400">Every browser will ask for the emailed code again.</span>
-                  </button>
                 </div>
               )}
             </div>
             <Link href="/profile" aria-current={path.startsWith('/profile') ? 'page' : undefined} aria-label="My profile" title="My profile"
               className={`btn px-2.5 ${path.startsWith('/profile') ? 'border-blue-500/60' : ''}`}>
-              👤<span className="ml-1 hidden sm:inline">Profile</span>
+              👤
             </Link>
             {/* in a test account "Log out" takes you back to your admin account (as a real user's Log out looks) */}
             <button disabled={busy} onClick={viewAs ? backToAdmin : logout} className="btn" title={viewAs ? 'Back to your admin account' : undefined}>Log out</button>

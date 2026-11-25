@@ -29,6 +29,16 @@ function ProfilePage() {
   const [pw, setPw] = useState({ current: '', next: '', again: '' });
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pwBusy, setPwBusy] = useState(false);
+  const [devBusy, setDevBusy] = useState(false);
+  const [devMsg, setDevMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function forgetDevices() {
+    if (!confirm('Forget every remembered device? Each browser, this one too, will need the emailed code at the next login.')) return;
+    setDevBusy(true); setDevMsg(null);
+    const r = await fetch('/api/account/devices', { method: 'DELETE' }).catch(() => null);
+    setDevBusy(false);
+    setDevMsg(r?.ok ? { ok: true, text: 'All remembered devices are forgotten.' } : { ok: false, text: 'Could not do that right now.' });
+  }
 
   useEffect(() => {
     fetch('/api/profile', { cache: 'no-store' }).then(async (r) => {
@@ -153,6 +163,20 @@ function ProfilePage() {
         </div>
       </form>
       ))}
+
+      {/* remembered devices: next to the password, the other "who can sign in as me" setting */}
+      {tab === 'password' && !p.testAccount && (
+        <section className="mt-4 rounded-xl border p-5" style={{ background: 'var(--surface)' }}>
+          <h2 className="text-lg font-semibold">Remembered devices</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Browsers you chose to remember skip the emailed login code. Forget them all if you lost a device or signed in on someone else&apos;s computer.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={forgetDevices} disabled={devBusy} className="btn">{devBusy ? 'Forgetting…' : 'Forget remembered devices'}</button>
+            {devMsg && <span className={`text-sm ${devMsg.ok ? 'text-green-300' : 'text-red-400'}`}>{devMsg.ok ? '✓ ' : ''}{devMsg.text}</span>}
+          </div>
+        </section>
+      )}
     </main>
   );
 }
