@@ -1,7 +1,9 @@
 'use client';
 // app/teacher/dashboard/page.tsx
-// One tab for the teacher's OWN (individual) teaching and one tab per school they belong to. Courses, exams, plan and
+// One tab for the teacher's OWN (individual) teaching and one tab per school they belong to. Courses, exams and
 // "create" forms always belong to the open tab, so the individual part and school parts are never mixed.
+// Two cards work as views: Exams (default: the exams running and coming up) and Courses (search, new course, the
+// course list, and a Students card for the student list).
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -65,6 +67,7 @@ export default function TeacherDashboard() {
   const [error, setError] = useState('');
   const [space, setSpace] = useState<string>('personal'); // 'personal' or a school id
   const [courseSearch, setCourseSearch] = useState('');
+  const [view, setView] = useState<'exams' | 'courses'>('exams');
 
   // "new course" form, shown only when asked for
   const [adding, setAdding] = useState(false);
@@ -91,9 +94,18 @@ export default function TeacherDashboard() {
 
   // remember the open tab in the address (?space=…) so a refresh keeps it
   useEffect(() => {
-    const s = new URLSearchParams(window.location.search).get('space');
+    const q = new URLSearchParams(window.location.search);
+    const s = q.get('space');
     if (s) setSpace(s);
+    if (q.get('view') === 'courses') setView('courses');
   }, []);
+  function openView(v: 'exams' | 'courses') {
+    setView(v);
+    if (v === 'exams') setAdding(false);
+    const u = new URL(window.location.href);
+    if (v === 'courses') u.searchParams.set('view', 'courses'); else u.searchParams.delete('view');
+    window.history.replaceState(null, '', u.toString());
+  }
   function openSpace(s: string) {
     setSpace(s);
     setAdding(false);
@@ -120,10 +132,7 @@ export default function TeacherDashboard() {
     .filter((x) => PHASE_ORDER.includes(phaseOf(x)))
     .sort((a, b) => PHASE_ORDER.indexOf(phaseOf(a)) - PHASE_ORDER.indexOf(phaseOf(b))
       || (a.start_time ?? '9').localeCompare(b.start_time ?? '9'));
-  const finished = spaceExams
-    .filter((x) => phaseOf(x) === 'finished')
-    .sort((a, b) => (b.start_time ?? '').localeCompare(a.start_time ?? ''));
-  const drafts = spaceExams.filter((x) => x.status === 'draft');
+  const studentCount = spaceCourses.reduce((n, c) => n + Number(c.student_count), 0);
 
   async function createCourse(e: React.FormEvent) {
     e.preventDefault();
@@ -153,7 +162,6 @@ export default function TeacherDashboard() {
       <span className="flex items-center gap-1.5">
         <span className="badge">{MODE_LABEL[x.mode]}</span>
         <span className={`badge ${PHASE_BADGE[phaseOf(x)].cls}`} title={`Status: ${x.status}`}>{PHASE_BADGE[phaseOf(x)].text}</span>
-        {phaseOf(x) === 'finished' && <Link href={`/teacher/exams/${x.id}/results`} className="btn px-2.5 py-0.5 text-xs">Results</Link>}
       </span>
     </li>
   );
@@ -167,7 +175,7 @@ export default function TeacherDashboard() {
           <div className="mt-2"><TeacherIdChip /></div>
         </div>
         <span className="flex gap-2">
-          {account && <Link href={`/t/${encodeURIComponent(account.publicCode ?? account.id)}`} className="btn">My profile</Link>}
+          {account && <Link href={`/t/${encodeURIComponent(account.publicCode ?? account.id)}`} className="btn" title="What students see when they look you up">My public page</Link>}
           {!school && <button onClick={createPractice} className="btn">Try the practice exam</button>}
         </span>
       </div>
@@ -188,108 +196,116 @@ export default function TeacherDashboard() {
         ))}
       </nav>
 
-      {/* plan / status of this tab */}
-      {account && (
+      {/* only when there is something to know or do here: verify the account, or this school's status */}
+      {account && (school || !verified) && (
         <div className={`mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm ${canTeachHere ? '' : 'border-amber-500/60'}`} style={{ background: 'var(--surface)' }}>
-          {!school && !verified && account.verification?.status !== 'pending' && (
+          {!school && account.verification?.status !== 'pending' && (
             <p><b>Verify your teacher account</b> to create your own courses and exams.</p>
           )}
           {!school && account.verification?.status === 'pending' && <p className="text-amber-300">Your teacher verification is waiting for approval.</p>}
-          {!school && verified && (
-            <p>Plan <b>{account.plan.name}</b>{account.plan.ends_at ? ` until ${new Date(account.plan.ends_at).toLocaleDateString()}` : ''}</p>
-          )}
           {school && (
             <p>
-              <b>{school.name}</b> · {school.plan ? `${school.plan.name}${school.plan.ends_at ? ` until ${new Date(school.plan.ends_at).toLocaleDateString()}` : ''}` : 'no active plan (read-only)'}
+              <b>{school.name}</b>{school.plan ? '' : ' · no active plan (read-only)'}
               {' · you are '}{[school.isAdmin && 'school admin', school.isTeacher && 'teacher'].filter(Boolean).join(' + ')}
             </p>
           )}
           <span className="flex gap-2">
-            {!school && !verified && account.verification?.status !== 'pending' && <Link href="/teacher/account" className="auth-button w-auto px-4 py-1.5">Verify now</Link>}
-            {!school && verified && !account.plan.advanced_rules && <Link href="/teacher/account" className="btn">Upgrade to Pro</Link>}
+            {!school && account.verification?.status !== 'pending' && <Link href="/teacher/account" className="auth-button w-auto px-4 py-1.5">Verify now</Link>}
             {school?.isAdmin && <Link href={`/teacher/school/${school.id}`} className="btn">Manage school →</Link>}
           </span>
         </div>
       )}
       {school && !school.isTeacher && <p className="mb-6 text-sm text-slate-400">You are not a teacher in this school, so you cannot create courses here. Manage the school’s courses on the school page.</p>}
 
-      <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="stat"><div className="stat-value">{spaceCourses.length}</div><div className="stat-label">courses</div></div>
-        <Link href={`/teacher/students?space=${encodeURIComponent(space)}`} className="stat block transition hover:border-blue-500/60" title="See every student, by course and section">
-          <div className="stat-value">{spaceCourses.reduce((n, c) => n + Number(c.student_count), 0)}</div><div className="stat-label">students →</div>
-        </Link>
-        <div className="stat"><div className="stat-value text-green-400">{upcoming.length}</div><div className="stat-label">exams coming up</div></div>
-        <div className="stat"><div className={`stat-value ${drafts.length ? 'text-amber-400' : ''}`}>{drafts.length}</div><div className="stat-label">drafts</div></div>
+      {/* two cards: each opens its view */}
+      <div className="mb-6 grid grid-cols-2 gap-3" role="tablist" aria-label="Dashboard">
+        {([
+          ['courses', spaceCourses.length, 'courses', ''],
+          ['exams', upcoming.length, 'exams coming up', 'text-green-400'],
+        ] as const).map(([k, n, label, cls]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => openView(k)}
+            className={`stat text-left transition hover:border-blue-500/60 ${view === k ? 'border-blue-500 ring-1 ring-blue-500/50' : ''}`}>
+            <div className={`stat-value ${cls}`}>{n}</div>
+            <div className="stat-label">{label} {view === k ? '▾' : '→'}</div>
+          </button>
+        ))}
       </div>
       {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
 
-      {/* courses */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{school ? `${school.name} courses` : 'My own courses'}</h2>
-        <span className="flex flex-wrap gap-2">
-          <input className="auth-input mt-0 max-w-56" placeholder="Search courses" value={courseSearch} onChange={(e) => setCourseSearch(e.target.value)} aria-label="Search courses" />
-          {canTeachHere && !adding && <button onClick={() => setAdding(true)} className="auth-button w-auto px-4">+ New course</button>}
-        </span>
-      </div>
-
-      {adding && (
-        <form onSubmit={createCourse} className="card mb-4 grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)_130px] sm:items-end">
-          <label><span className="text-sm">Code</span><input className="auth-input" placeholder="CS101" value={cCode} onChange={(e) => setCCode(e.target.value)} required maxLength={20} autoFocus /></label>
-          <label><span className="text-sm">Course name</span><input className="auth-input" placeholder="Introduction to programming" value={cName} onChange={(e) => setCName(e.target.value)} required maxLength={255} /></label>
-          <label><span className="text-sm">First term</span><input className="auth-input" placeholder="1/2026" value={cSemester} onChange={(e) => setCSemester(e.target.value)} maxLength={20} /></label>
-          <div className="sm:col-span-2"><span className="text-sm">Sections</span><div className="mt-1"><SectionPicker value={cSections} onChange={setCSections} /></div></div>
-          <span className="flex gap-2 sm:justify-end">
-            <button type="button" onClick={() => setAdding(false)} className="btn">Cancel</button>
-            <button className="auth-button w-auto px-4">Create</button>
-          </span>
-        </form>
-      )}
-
-      {loading ? <p className="text-sm text-slate-400">Loading…</p> : shownCourses.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-400">
-          {spaceCourses.length ? 'No course matches.' : canTeachHere ? 'No courses yet. Create your first one.' : 'No courses here.'}
-        </p>
-      ) : (
-        <div className="mb-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {shownCourses.map((c) => {
-            const pending = Number(c.pending_requests ?? 0);
-            return (
-              <Link key={c.id} href={`/teacher/courses/${c.id}`}
-                className={`group flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition hover:border-blue-500/60 hover:bg-white/[0.02] ${pending ? 'border-amber-500/50' : ''}`}
-                style={{ background: 'var(--surface)' }}>
-                <span className="min-w-0">
-                  <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{c.code}{c.active_batch ? ` · ${c.active_batch}` : ''}</span>
-                  <span className="block truncate font-semibold text-slate-100 group-hover:text-white">{c.name}</span>
-                  <span className="block text-xs text-slate-400">{c.student_count} students · {c.exam_count} exams
-                    {c.my_sections && <span className="badge badge-info ml-1.5">{Number(c.section_only) ? 'you teach' : 'you also teach'} section {c.my_sections}</span>}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  {pending > 0 && <span className="badge badge-warn">{pending} waiting</span>}
-                  <span className="text-blue-400 transition group-hover:translate-x-0.5">→</span>
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-
-      {/* what needs attention: exams coming up and drafts (all exams live inside their course) */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-lg border p-0">
+      {/* ===== Exams: running and coming up ===== */}
+      {view === 'exams' && (
+        <section className="rounded-lg border p-0" role="tabpanel">
           <h2 className="border-b px-4 py-3 font-semibold">Coming up</h2>
-          {upcoming.length ? <ul className="divide-y">{upcoming.slice(0, 6).map((x) => <ExamLine key={x.id} x={x} />)}</ul>
-            : <p className="px-4 py-6 text-sm text-slate-400">No exams running or coming up.</p>}
-          {finished.length > 0 && (<>
-            <h3 className="border-y px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Recently finished</h3>
-            <ul className="divide-y">{finished.slice(0, 3).map((x) => <ExamLine key={x.id} x={x} />)}</ul>
-          </>)}
+          {loading ? <p className="px-4 py-6 text-sm text-slate-400">Loading…</p>
+            : upcoming.length ? <ul className="divide-y">{upcoming.map((x) => <ExamLine key={x.id} x={x} />)}</ul>
+            : <p className="px-4 py-6 text-sm text-slate-400">No exams running or coming up. Add exams from inside a course.</p>}
         </section>
-        <section className="rounded-lg border p-0">
-          <h2 className="border-b px-4 py-3 font-semibold">Drafts to finish</h2>
-          {drafts.length ? <ul className="divide-y">{drafts.slice(0, 6).map((x) => <ExamLine key={x.id} x={x} />)}</ul>
-            : <p className="px-4 py-6 text-sm text-slate-400">No drafts. Add exams from inside a course.</p>}
-        </section>
-      </div>
+      )}
+
+      {/* ===== Courses: search, new course, students, the course list ===== */}
+      {view === 'courses' && (<div role="tabpanel">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">{school ? `${school.name} courses` : 'My own courses'}</h2>
+          <span className="flex flex-wrap gap-2">
+            <input className="auth-input mt-0 max-w-56" placeholder="Search courses" value={courseSearch} onChange={(e) => setCourseSearch(e.target.value)} aria-label="Search courses" />
+            {canTeachHere && !adding && <button onClick={() => setAdding(true)} className="auth-button w-auto px-4">+ New course</button>}
+          </span>
+        </div>
+
+        {adding && (
+          <form onSubmit={createCourse} className="card mb-4 grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)_130px] sm:items-end">
+            <label><span className="text-sm">Code</span><input className="auth-input" placeholder="CS101" value={cCode} onChange={(e) => setCCode(e.target.value)} required maxLength={20} autoFocus /></label>
+            <label><span className="text-sm">Course name</span><input className="auth-input" placeholder="Introduction to programming" value={cName} onChange={(e) => setCName(e.target.value)} required maxLength={255} /></label>
+            <label><span className="text-sm">First term</span><input className="auth-input" placeholder="1/2026" value={cSemester} onChange={(e) => setCSemester(e.target.value)} maxLength={20} /></label>
+            <div className="sm:col-span-2"><span className="text-sm">Sections</span><div className="mt-1"><SectionPicker value={cSections} onChange={setCSections} /></div></div>
+            <span className="flex gap-2 sm:justify-end">
+              <button type="button" onClick={() => setAdding(false)} className="btn">Cancel</button>
+              <button className="auth-button w-auto px-4">Create</button>
+            </span>
+          </form>
+        )}
+
+        {/* the student list (every student of these courses, by course and section) */}
+        <Link href={`/teacher/students?space=${encodeURIComponent(space)}`} title="See every student, by course and section"
+          className="group mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition hover:border-blue-500/60" style={{ background: 'var(--surface)' }}>
+          <span className="flex items-center gap-3">
+            <span className="text-2xl">👥</span>
+            <span>
+              <span className="block font-semibold text-slate-100">Students</span>
+              <span className="block text-xs text-slate-400">{studentCount} student{studentCount === 1 ? '' : 's'} in {spaceCourses.length} course{spaceCourses.length === 1 ? '' : 's'} · see the full list</span>
+            </span>
+          </span>
+          <span className="text-blue-400 transition group-hover:translate-x-0.5">→</span>
+        </Link>
+
+        {loading ? <p className="text-sm text-slate-400">Loading…</p> : shownCourses.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-400">
+            {spaceCourses.length ? 'No course matches.' : canTeachHere ? 'No courses yet. Create your first one.' : 'No courses here.'}
+          </p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {shownCourses.map((c) => {
+              const pending = Number(c.pending_requests ?? 0);
+              return (
+                <Link key={c.id} href={`/teacher/courses/${c.id}`}
+                  className={`group flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition hover:border-blue-500/60 hover:bg-white/[0.02] ${pending ? 'border-amber-500/50' : ''}`}
+                  style={{ background: 'var(--surface)' }}>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{c.code}{c.active_batch ? ` · ${c.active_batch}` : ''}</span>
+                    <span className="block truncate font-semibold text-slate-100 group-hover:text-white">{c.name}</span>
+                    <span className="block text-xs text-slate-400">{c.student_count} students · {c.exam_count} exams
+                      {c.my_sections && <span className="badge badge-info ml-1.5">{Number(c.section_only) ? 'you teach' : 'you also teach'} section {c.my_sections}</span>}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {pending > 0 && <span className="badge badge-warn">{pending} waiting</span>}
+                    <span className="text-blue-400 transition group-hover:translate-x-0.5">→</span>
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>)}
     </main>
   );
 }
