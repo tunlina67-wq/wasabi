@@ -66,7 +66,7 @@ export async function liveState(conn: any, exam: LiveExam, now: Date, onlySectio
 
   return {
     now: now.toISOString(),
-    exam: { id: exam.id, title: exam.title, status: exam.status },
+    exam: { id: exam.id, title: exam.title, status: exam.status, mode: exam.mode },
     times: t,
     examCode: examCode && { ...examCode, active: now < examCode.expiresAt },
     students: rows.map((s: any) => ({

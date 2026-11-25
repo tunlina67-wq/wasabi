@@ -19,7 +19,7 @@ type Student = {
 };
 type Live = {
   now: string;
-  exam: { id: string; title: string; status: string };
+  exam: { id: string; title: string; status: string; mode?: string };
   times: { readyOpens: string; start: string; codeCloses: string; deadline: string; end: string } | null;
   examCode: { code: string; expiresAt: string; active: boolean } | null;
   students: Student[];
@@ -56,6 +56,8 @@ export default function LiveExam() {
       if (res.status === 401 || res.status === 403) { router.push('/login'); return; }
       const d = await res.json();
       if (!res.ok) { setError(d.error ?? 'Could not load'); return; }
+      // a Light test has no ready room or exam code: nothing to watch live, its Results show who handed in
+      if (d.exam?.mode === 'light') { router.replace(`/teacher/exams/${id}/results`); return; }
       setOffset(new Date(d.now).getTime() - Date.now());
       setData(d);
       setError('');

@@ -67,7 +67,7 @@ function urgencyHue(e: Exam, p: Phase, now: number): number | null {
 // "Open now" / "Today" / "Tomorrow" / "In 5 days"
 function nearLabel(e: Exam, p: Phase, now: number) {
   if (p === 'live' || e.myStatus === 'in_progress') return 'Open now';
-  if (p === 'ready') return 'Waiting room open';
+  if (p === 'ready') return e.light ? 'Starts soon' : 'Waiting room open';
   if (!e.startTime) return 'Time not set';
   const day = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const days = Math.round((day(new Date(e.startTime).getTime()) - day(now)) / 86_400_000);
@@ -126,10 +126,10 @@ function ExamCard({ e, p, now, i, z, open, onOpen }: { e: Exam; p: Phase; now: n
   );
 }
 
-// the upcoming exams as a stack of cards, nearest on top; the nearest is open until another is pointed at
+// the upcoming exams as a stack of cards, nearest on top; all folded, the one pointed at (or tapped) unfolds
 function ExamDeck({ items, now }: { items: { e: Exam; p: Phase }[]; now: number }) {
   const [pick, setPick] = useState<string | null>(null);
-  const openId = pick && items.some((x) => x.e.id === pick) ? pick : items[0]?.e.id;
+  const openId = pick && items.some((x) => x.e.id === pick) ? pick : null;
   return (
     <section>
       <div className="mb-3 flex items-center justify-between gap-3">

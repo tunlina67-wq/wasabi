@@ -8,6 +8,7 @@ import ProctorLinks from '@/components/ProctorLinks';
 import { downloadSecure } from '@/components/SecureImg';
 import { parseQuestions } from '@/utils/parseQuestions';
 import { setLabels } from '@/utils/question';
+import { toLocalInput, followEnd } from '@/utils/localInput';
 import { MODE_LABEL, DEFAULT_RULES, RULE_GROUPS, SHOW_SCORE_LABEL, PICKABLE_MODES, currentMode, modeOffNote, type ExamMode, type Rules, type ShowScore } from '@/utils/examRules';
 
 type QType = 'mcq' | 'mcq_multi' | 'fill_blank' | 'paragraph';
@@ -50,13 +51,6 @@ const TYPE_HINT: Record<QType, string> = {
   paragraph: 'A written answer. You mark it.',
 };
 
-// UTC date from the API → value for <input type="datetime-local"> in local time
-function toLocalInput(d: string | null) {
-  if (!d) return '';
-  const x = new Date(d);
-  x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
-  return x.toISOString().slice(0, 16);
-}
 
 export default function ExamEditor() {
   const { id } = useParams<{ id: string }>();
@@ -546,7 +540,8 @@ export default function ExamEditor() {
           {exam.status === 'draft' && <button onClick={() => changeStatus('published')} className="auth-button w-auto px-6">Publish</button>}
           {exam.status === 'published' && (
             <>
-              <Link href={`/teacher/exams/${id}/live`} className="auth-button w-auto px-4">● Live view</Link>
+              {/* the live view (ready room, exam code, who is in) is for proctored exams; a Light test has none of that */}
+              {exam.mode !== 'light' && <Link href={`/teacher/exams/${id}/live`} className="auth-button w-auto px-4">● Live view</Link>}
               <Link href={`/teacher/exams/${id}/results`} className="btn">Results</Link>
               <button onClick={() => changeStatus('draft')} className="btn">Unpublish</button>
               {(() => {
@@ -1143,14 +1138,14 @@ Answer: Bangkok, Krung Thep
               <input className="auth-input" value={eTitle} onChange={(e) => setETitle(e.target.value)} required maxLength={255} disabled={!canEditDetails} />
             </label>
             <label><span className="text-sm text-slate-400">Duration (minutes)</span>
-              <input className="auth-input" type="number" min={1} max={600} value={eDuration} onChange={(e) => setEDuration(e.target.value)} required disabled={!canEditDetails} />
+              <input className="auth-input" type="number" min={1} max={600} value={eDuration} onChange={(e) => { setEEnd(followEnd({ start: eStart, duration: eDuration, end: eEnd }, { start: eStart, duration: e.target.value })); setEDuration(e.target.value); }} required disabled={!canEditDetails} />
             </label>
             <div />
             <label><span className="text-sm text-slate-400">Opens</span>
-              <input className="auth-input" type="datetime-local" value={eStart} onChange={(e) => setEStart(e.target.value)} disabled={!canEditDetails} />
+              <input className="auth-input" type="datetime-local" value={eStart} onChange={(e) => { setEEnd(followEnd({ start: eStart, duration: eDuration, end: eEnd }, { start: e.target.value, duration: eDuration })); setEStart(e.target.value); }} disabled={!canEditDetails} />
             </label>
-            <label><span className="text-sm text-slate-400">Closes</span>
-              <input className="auth-input" type="datetime-local" value={eEnd} onChange={(e) => setEEnd(e.target.value)} disabled={!canEditDetails} />
+            <label><span className="text-sm text-slate-400">Closes <span className="text-slate-500">(opens + duration, or later for a time window)</span></span>
+              <input className="auth-input" type="datetime-local" value={eEnd} min={eStart || undefined} onChange={(e) => setEEnd(e.target.value)} disabled={!canEditDetails} />
             </label>
             <label className="sm:col-span-2"><span className="text-sm text-slate-400">Message to students (shown on the ready page before they start)</span>
               <textarea className="auth-input min-h-24" maxLength={2000} value={eDesc} onChange={(e) => setEDesc(e.target.value)} disabled={!canEditDetails}

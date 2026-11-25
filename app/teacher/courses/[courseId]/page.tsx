@@ -12,6 +12,7 @@ import { siteUrl } from '@/utils/siteUrl';
 import ShareLink from '@/components/ShareLink';
 import { MODE_LABEL, PICKABLE_MODES, type ExamMode } from '@/utils/examRules';
 import { examPhase, PHASE_BADGE } from '@/utils/examPhase';
+import { followEnd } from '@/utils/localInput';
 
 type Batch = { id: string; name: string; starts_on: string | null; ends_on: string | null; status: 'planned' | 'active' | 'ended'; students: number; exams: number; listed?: number; record_downloaded_at?: string | null };
 type Section = { id: string; batch_id: string; name: string; students: number; teacher_id?: string | null; teacher_name?: string | null };
@@ -604,13 +605,13 @@ function AddExam({ course, onCancel, onCreated }: { course: Course; onCancel: ()
         </select>
       </label>
       <label><span className="text-sm">Duration (minutes)</span>
-        <input className="auth-input" type="number" min={1} max={600} value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} required />
+        <input className="auth-input" type="number" min={1} max={600} value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value, end: followEnd(f, { start: f.start, duration: e.target.value }) })} required />
       </label>
       <label><span className="text-sm">Start (optional)</span>
-        <input className="auth-input" type="datetime-local" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} />
+        <input className="auth-input" type="datetime-local" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: followEnd(f, { start: e.target.value, duration: f.duration }) })} />
       </label>
-      <label><span className="text-sm">End (optional)</span>
-        <input className="auth-input" type="datetime-local" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
+      <label><span className="text-sm">End <span className="text-slate-500">(start + duration; set a later end for a time window)</span></span>
+        <input className="auth-input" type="datetime-local" value={f.end} min={f.start || undefined} onChange={(e) => setF({ ...f, end: e.target.value })} />
       </label>
 
       <fieldset className="rounded-lg border p-3 sm:col-span-2" style={{ background: 'var(--surface-2)' }}>

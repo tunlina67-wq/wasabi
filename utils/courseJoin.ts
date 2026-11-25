@@ -111,6 +111,20 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
     }, { email: false }).catch(() => {});
   }
 
+  if (!auto && !row) {
+    // a plain request (not on the list): the course's teacher, and the section's own teacher, see it in their bell
+    const [[sec]]: any = sectionId ? await conn.execute(`SELECT name, teacher_id FROM course_sections WHERE id = ?`, [sectionId]) : [[null]];
+    const to = [...new Set([course.teacher_id, sec?.teacher_id].filter(Boolean))] as string[];
+    for (const t of to) {
+      await notify(conn, t, {
+        type: 'join_request',
+        title: `${givenName} asked to join ${course.code}${sec?.name ? ` section ${sec.name}` : ''}`,
+        body: `Student ID ${studentNo}. Accept or reject the request in the course's Students tab.`,
+        link: `/teacher/courses/${course.id}?tab=students`,
+      }, { email: false }).catch(() => {});
+    }
+  }
+
   if (!auto) {
     const why = row && !check.match
       ? ` Your ${[!check.nameOk && 'name', !check.idOk && 'student ID', !check.sectionOk && 'section'].filter(Boolean).join(' and ')} did not match your teacher's records, so your teacher will check it.`
