@@ -6,12 +6,14 @@
 //   • Scratch paper   (rules.digitalScratch) type or draw; kept only on this computer, never sent or marked
 // Everything opens in a side panel of THIS page (no new window, no embedded viewer), so fullscreen and focus are kept.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { OpenBookViewer } from '@/components/OpenBookFiles';
 
-type Tool = 'notes' | 'calc' | 'scratch';
-type Rules = { digitalNotes?: boolean; calculator?: boolean; digitalScratch?: boolean };
+type Tool = 'files' | 'notes' | 'calc' | 'scratch';
+type Rules = { allowFiles?: boolean; digitalNotes?: boolean; calculator?: boolean; digitalScratch?: boolean };
 
 export function ExamToolButtons({ rules, open, onOpen }: { rules: Rules; open: Tool | null; onOpen: (t: Tool | null) => void }) {
   const tools: { id: Tool; label: string; on?: boolean }[] = [
+    { id: 'files', label: '📚 Files', on: rules.allowFiles },
     { id: 'notes', label: '📝 Note sheet', on: rules.digitalNotes },
     { id: 'calc', label: '🧮 Calculator', on: rules.calculator },
     { id: 'scratch', label: '✏️ Scratch paper', on: rules.digitalScratch },
@@ -30,7 +32,7 @@ export function ExamToolButtons({ rules, open, onOpen }: { rules: Rules; open: T
 
 export function ExamToolPanel({ examId, tool, onClose, preview = false }: { examId: string; tool: Tool | null; onClose: () => void; preview?: boolean }) {
   if (!tool) return null;
-  const title = tool === 'notes' ? 'Note sheet' : tool === 'calc' ? 'Calculator' : 'Scratch paper';
+  const title = tool === 'files' ? 'Open-book files' : tool === 'notes' ? 'Note sheet' : tool === 'calc' ? 'Calculator' : 'Scratch paper';
   return (
     <aside className="fixed bottom-0 right-0 top-0 z-[44] flex w-full flex-col border-l shadow-2xl sm:w-[420px]" style={{ background: 'var(--surface)' }}
       aria-label={title}>
@@ -40,6 +42,7 @@ export function ExamToolPanel({ examId, tool, onClose, preview = false }: { exam
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {/* each tool stays mounted while its panel is open; scratch work is also kept on this computer */}
+        {tool === 'files' && <OpenBookViewer examId={examId} preview={preview} />}
         {tool === 'notes' && (preview ? <TeacherNotesViewer examId={examId} /> : <NotesViewer examId={examId} />)}
         {tool === 'calc' && <Calculator />}
         {tool === 'scratch' && <ScratchPaper examId={examId} />}

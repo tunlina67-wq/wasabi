@@ -92,11 +92,11 @@ export default function TestRun() {
   const [answers, setAnswers] = useState<Record<string, Ans>>({});
   const [deadline, setDeadline] = useState(0);
   const [tick, setTick] = useState(0);
-  const [tool, setTool] = useState<'notes' | 'calc' | 'scratch' | null>(null);
+  const [tool, setTool] = useState<'files' | 'notes' | 'calc' | 'scratch' | null>(null);
   const [toolsUsed, setToolsUsed] = useState<string[]>([]);      // checklist: tools opened in this test run
   const [movedOn, setMovedOn] = useState(false);                  // checklist: "Next question" used
   const [marks, setMarks] = useState<Record<string, Mark>>({});  // checklist: the teacher's ✓ / ✗
-  const openTool = (t: 'notes' | 'calc' | 'scratch' | null) => {
+  const openTool = (t: 'files' | 'notes' | 'calc' | 'scratch' | null) => {
     setTool(t);
     if (t) setToolsUsed((u) => (u.includes(t) ? u : [...u, t]));
   };

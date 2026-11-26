@@ -99,7 +99,7 @@ export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string 
     { key: 'hideCorrectAnswers', label: 'Hide the correct answers when students see their result' },
   ] },
   { title: 'Materials', rules: [
-    { key: 'allowFiles', label: 'Open book: files can be viewed inside the exam' },
+    { key: 'allowFiles', label: 'Open book: files you upload can be opened inside the exam' },
     { key: 'allowScratchPaper', label: 'Plain paper allowed for working out' },
     { key: 'digitalScratch', label: 'Digital scratch paper inside the exam (no paper needed)' },
   ] },

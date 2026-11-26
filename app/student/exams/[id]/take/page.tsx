@@ -55,7 +55,7 @@ const isAnswered = (q: Q, a?: Ans) =>
 
 export default function TakeExam() {
   const { id } = useParams<{ id: string }>();
-  const [tool, setTool] = useState<'notes' | 'calc' | 'scratch' | null>(null); // note sheet / calculator / scratch paper panel
+  const [tool, setTool] = useState<'files' | 'notes' | 'calc' | 'scratch' | null>(null); // note sheet / calculator / scratch paper panel
   const router = useRouter();
   const [paper, setPaper] = useState<Paper | null>(null);
   const [answers, setAnswers] = useState<Record<string, Ans>>({});

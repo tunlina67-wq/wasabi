@@ -10,6 +10,7 @@ import { parseQuestions } from '@/utils/parseQuestions';
 import { setLabels } from '@/utils/question';
 import { toLocalInput, followEnd } from '@/utils/localInput';
 import DurationInput, { durationText } from '@/components/DurationInput';
+import { OpenBookFiles } from '@/components/OpenBookFiles';
 import { MODE_LABEL, DEFAULT_RULES, RULE_GROUPS, SHOW_SCORE_LABEL, PICKABLE_MODES, currentMode, modeOffNote, type ExamMode, type Rules, type ShowScore } from '@/utils/examRules';
 
 type QType = 'mcq' | 'mcq_multi' | 'fill_blank' | 'paragraph';
@@ -1121,6 +1122,8 @@ Answer: Bangkok, Krung Thep
                       </label>
                     );
                   })}
+                  {/* open book: the files students can open inside the exam */}
+                  {settingsPart === 'Materials' && sRules.allowFiles && !modeOffNote(sMode, 'allowFiles') && <OpenBookFiles examId={id} canEdit={exam.status !== 'closed'} />}
                   {/* late hand-in: how long after the time is up; then the exam closes by itself and open papers are handed in */}
                   {RULE_GROUPS.find((g) => g.title === settingsPart)?.rules.some((r) => r.key === 'allowLateSubmit') && sRules.allowLateSubmit && !modeOffNote(sMode, 'allowLateSubmit') && (
                     <div className="rounded-lg border border-blue-500/40 p-3 text-sm sm:col-span-2" style={{ background: 'rgb(59 130 246 / 0.05)' }}>

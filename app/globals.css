@@ -598,3 +598,16 @@ input[type="password"]::-ms-clear { display: none; }
 .papers-overview summary::-webkit-details-marker { display: none; }
 .papers-overview summary { list-style: none; }
 .papers-overview summary::marker { content: ""; }
+
+/* an open-book document (Word / text) inside the exam: a white sheet of plain text */
+.open-book-doc { border-radius: .6rem; padding: 1.1rem 1.2rem; background: #fff; color: #111827; font-size: .9rem; line-height: 1.55; cursor: zoom-in; overflow-wrap: anywhere; user-select: none; }
+.open-book-doc-big { font-size: 1.15rem; cursor: zoom-out; }
+.open-book-doc h1, .open-book-doc h2, .open-book-doc h3 { font-weight: 700; margin: .9em 0 .4em; line-height: 1.25; }
+.open-book-doc h1 { font-size: 1.35em; } .open-book-doc h2 { font-size: 1.2em; } .open-book-doc h3 { font-size: 1.08em; }
+.open-book-doc p { margin: .45em 0; }
+.open-book-doc ul, .open-book-doc ol { margin: .4em 0; padding-left: 1.4em; }
+.open-book-doc ul { list-style: disc; } .open-book-doc ol { list-style: decimal; }
+.open-book-doc table { border-collapse: collapse; margin: .6em 0; }
+.open-book-doc td, .open-book-doc th { border: 1px solid #d1d5db; padding: .25em .5em; }
+.open-book-doc pre { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .85em; }
+.open-book-doc img { max-width: 100%; height: auto; }
