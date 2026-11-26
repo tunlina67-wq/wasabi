@@ -26,11 +26,10 @@ const yes = (v: unknown) => (Number(v) ? 'yes' : 'no');
 const REPORT: Record<UserTab, Col<User>[]> = {
   student: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Student ID', (u) => u.student_no], ['Status', (u) => u.status],
     ['Courses joined', (u) => u.joined_courses], ['Exams handed in', (u) => u.exams_taken], ['Email verified', (u) => yes(u.email_verified)],
-    ['Joined', (u) => dateCell(u.created_at)], ['Test account', (u) => yes(u.is_test)], ['User ID', (u) => u.id]],
+    ['Joined', (u) => dateCell(u.created_at)]],
   teacher: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Teacher approval', (u) => u.verification ?? 'not sent'],
-    ['Courses', (u) => u.courses], ['Email verified', (u) => yes(u.email_verified)], ['Joined', (u) => dateCell(u.created_at)],
-    ['Test account', (u) => yes(u.is_test)], ['User ID', (u) => u.id]],
-  admin: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Joined', (u) => dateCell(u.created_at)], ['User ID', (u) => u.id]],
+    ['Courses', (u) => u.courses], ['Email verified', (u) => yes(u.email_verified)], ['Joined', (u) => dateCell(u.created_at)]],
+  admin: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Joined', (u) => dateCell(u.created_at)]],
 };
 const TITLE: Record<UserTab, { title: string; one: string; many: string; sub: string }> = {
   student: { title: 'Students', one: 'student', many: 'students', sub: 'Every student account: who joined when, and what they have done.' },
@@ -341,7 +340,7 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
       )}
 
       <details className="ev-fold ev-fold-card">
-        <summary>➕ Add a {T.one}</summary>
+        <summary>➕ Add {T.one === 'admin' ? 'an' : 'a'} {T.one}</summary>
         <form onSubmit={addUser} className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto_auto] sm:items-end">
           <label className="text-xs text-slate-400">Name<input required value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} className="auth-input" /></label>
           <label className="text-xs text-slate-400">Email<input required type="email" value={add.email} onChange={(e) => setAdd({ ...add, email: e.target.value })} className="auth-input" /></label>

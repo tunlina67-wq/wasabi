@@ -26,7 +26,9 @@ export async function GET(req: NextRequest) {
         (SELECT COUNT(*) FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE e.is_practice = 0 AND a.started_at > NOW() - INTERVAL 7 DAY) AS attempts_week,
         (SELECT COUNT(*) FROM teacher_verifications WHERE status = 'pending') AS pending_verifications,
         0 AS pending_packages, 0 AS pending_school_plans, 0 AS open_enquiries,
-        (SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'pending') AS pending_admins`);
+        (SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'pending') AS pending_admins,
+        (SELECT COUNT(*) FROM users WHERE pending_email IS NOT NULL OR pending_password_hash IS NOT NULL OR delete_requested_at IS NOT NULL) AS pending_changes,
+        (SELECT COUNT(*) FROM courses WHERE delete_requested_at IS NOT NULL) AS pending_course_deletes`);
     const num = (v: unknown) => Number(v ?? 0);
     return NextResponse.json(Object.fromEntries(Object.entries(n).map(([k, v]) => [k, num(v)])), { headers: { 'Cache-Control': 'no-store' } });
   } finally {

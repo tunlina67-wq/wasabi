@@ -1,12 +1,15 @@
 'use client';
-// app/admin/page.tsx   — NEW file   (platform admins' home)
-// What is on WASABI and what is waiting for an admin, with a way into every part.
+// app/admin/page.tsx   (platform admins' home)
+// What is waiting for an admin, and how much is on WASABI: one tile per part, each opens its page.
+// (Exams running now / attempts this week are on /admin/exams.)
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 type Overview = Record<
-  'students' | 'teachers' | 'admins' | 'schools' | 'courses' | 'exams' | 'live_exams' | 'attempts_week' |
-  'pending_verifications' | 'pending_packages' | 'pending_school_plans' | 'open_enquiries' | 'pending_admins', number>;
+  'students' | 'teachers' | 'admins' | 'courses' | 'exams' | 'live_exams' |
+  'pending_verifications' | 'pending_admins' | 'pending_changes' | 'pending_course_deletes', number>;
+
+const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
 export default function AdminHome() {
   const [o, setO] = useState<Overview | null>(null);
@@ -21,67 +24,59 @@ export default function AdminHome() {
   if (!o) return <main className="page text-slate-400">Loading…</main>;
 
   const waiting = [
-    { n: o.pending_verifications, label: 'teacher verifications', href: '/admin/approvals' },
-    { n: o.pending_packages, label: 'teacher package requests', href: '/admin/approvals' },
-    { n: o.pending_admins, label: 'admin requests', href: '/admin/admins' },
-  ];
+    { n: o.pending_verifications, label: 'teacher verification', href: '/admin/approvals' },
+    { n: o.pending_changes, label: 'account change', href: '/admin/approvals?show=changes' },
+    { n: o.pending_course_deletes, label: 'course to delete', href: '/admin/approvals?show=courses' },
+    { n: o.pending_admins, label: 'admin request', href: '/admin/admins' },
+  ].filter((w) => w.n > 0);
   const totalWaiting = waiting.reduce((s, w) => s + w.n, 0);
+
   const tiles = [
-    { n: o.students, label: 'students', href: '/admin/students' },
-    { n: o.teachers, label: 'teachers', href: '/admin/teachers' },
-    { n: o.courses, label: 'courses', href: '/admin/courses' },
-    { n: o.exams, label: 'exams', href: '/admin/exams' },
-    { n: o.live_exams, label: 'exams running now', href: '/admin/exams', cls: o.live_exams ? 'text-green-400' : '' },
-    { n: o.attempts_week, label: 'exam attempts this week', href: '/admin/exams?tab=grades' },
-    { n: o.admins, label: 'platform admins', href: '/admin/admins' },
+    { n: o.students, label: 'Students', icon: '🎓', c: '59 130 246', href: '/admin/students', text: 'Accounts, courses joined, exams handed in' },
+    { n: o.teachers, label: 'Teachers', icon: '🧑‍🏫', c: '16 185 129', href: '/admin/teachers', text: 'Teachers and their verification' },
+    { n: o.courses, label: 'Courses', icon: '📚', c: '245 158 11', href: '/admin/courses', text: 'Terms, sections and their exams' },
+    { n: o.exams, label: 'Exams', icon: '📝', c: '168 85 247', href: '/admin/exams', text: o.live_exams ? `${o.live_exams} running now` : 'Exams and grades', live: o.live_exams > 0 },
+    { n: o.admins, label: 'Admins', icon: '🛡️', c: '236 72 153', href: '/admin/admins', text: 'Who runs WASABI' },
   ];
 
   return (
-    <main className="page space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <main className="page space-y-6">
+      <section className="ov-hero">
         <div>
-          <h1 className="page-title">Admin overview</h1>
-          <p className="page-sub">Everything on WASABI. Your own test accounts and WASABI Company are not counted.</p>
+          <p className="ov-hero-kicker">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <h1 className="page-title">{hello()} 👋</h1>
+          <p className="page-sub">Everything on WASABI at a glance. Your own test accounts are not counted.</p>
         </div>
-        <Link href="/admin/approvals?create=1" className="auth-button w-auto px-4">+ Create organization</Link>
-      </div>
-
-      <section className={`rounded-xl border p-5 ${totalWaiting ? 'border-amber-500/60' : ''}`} style={{ background: totalWaiting ? 'linear-gradient(120deg, rgb(245 158 11 / 0.10), var(--surface))' : 'var(--surface)' }}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{totalWaiting ? `${totalWaiting} thing${totalWaiting === 1 ? '' : 's'} waiting for you` : 'Nothing is waiting for you ✓'}</h2>
-          <Link href="/admin/approvals" className={totalWaiting ? 'auth-button w-auto px-4' : 'btn'}>Open approvals →</Link>
-        </div>
-        {totalWaiting > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {waiting.filter((w) => w.n > 0).map((w) => (
-              <li key={w.label}><Link href={w.href} className="badge badge-warn px-3 py-1 text-sm">{w.n} {w.label}</Link></li>
-            ))}
-          </ul>
-        )}
+        <span className="ov-hero-mark" aria-hidden>W</span>
       </section>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <section className={`ov-waiting ${totalWaiting ? 'ov-waiting-on' : ''}`}>
+        <span className="ov-waiting-icon" aria-hidden>{totalWaiting ? '🔔' : '✓'}</span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">{totalWaiting ? `${totalWaiting} thing${totalWaiting === 1 ? '' : 's'} waiting for you` : 'All caught up'}</h2>
+          {totalWaiting > 0 ? (
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {waiting.map((w) => (
+                <li key={w.label}><Link href={w.href} className="badge badge-warn px-3 py-1 text-sm">{w.n} {w.label}{w.n === 1 ? '' : 's'}</Link></li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-slate-400">No approvals or requests are waiting.</p>}
+        </div>
+        <Link href="/admin/approvals" className={totalWaiting ? 'auth-button w-auto px-4' : 'btn'}>Open approvals →</Link>
+      </section>
+
+      <section className="ov-tiles">
         {tiles.map((t) => (
-          <Link key={t.label} href={t.href} className="stat transition hover:border-blue-500/60">
-            <div className={`stat-value ${t.cls ?? ''}`}>{t.n}</div>
-            <div className="stat-label">{t.label}</div>
+          <Link key={t.label} href={t.href} className="ov-tile" style={{ '--c': t.c } as React.CSSProperties}>
+            <span className="ov-tile-icon" aria-hidden>{t.icon}</span>
+            <span className="ov-tile-n stat-value">{t.n}</span>
+            <span className="ov-tile-label">{t.label}</span>
+            <span className={`ov-tile-text ${t.live ? 'ov-live' : ''}`}>{t.live && <i className="ov-live-dot" aria-hidden />}{t.text}</span>
+            <span className="ov-tile-go" aria-hidden>→</span>
           </Link>
         ))}
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {[
-          { href: '/admin/students', title: 'Students', text: 'Find, disable or delete student accounts.' },
-          { href: '/admin/teachers', title: 'Teachers', text: 'Teachers and their verification.' },
-          { href: '/admin/courses', title: 'Courses', text: 'Every course; open it for its terms, sections and exams.' },
-          { href: '/admin/admins', title: 'Platform admins', text: 'Who runs WASABI, and admin requests.' },
-        ].map((c) => (
-          <Link key={c.href} href={c.href} className="group rounded-xl border p-4 transition hover:border-blue-500/60" style={{ background: 'var(--surface)' }}>
-            <p className="font-semibold text-slate-100 group-hover:text-white">{c.title} <span className="text-blue-400 transition group-hover:translate-x-0.5">→</span></p>
-            <p className="mt-1 text-sm text-slate-400">{c.text}</p>
-          </Link>
-        ))}
-      </section>
       <p className="text-sm text-slate-400">Want to see WASABI the way users do? Use <b>👁 View as</b> in the top bar.</p>
     </main>
   );

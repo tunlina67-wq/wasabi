@@ -43,10 +43,10 @@ function Pager({ total, page, size, setPage, what }: { total: number; page: numb
   );
 }
 
-function ExamsTab({ showGrades }: { showGrades: (e: Exam) => void }) {
+function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) => void; startPhase?: 'all' | Phase }) {
   const [q, setQ] = useState('');
   const [applied, setApplied] = useState('');
-  const [phase, setPhase] = useState<'all' | Phase>('all');
+  const [phase, setPhase] = useState<'all' | Phase>(startPhase);
   const [range, setRange] = useState<Range>(ALL_TIME); // the exam's day between (the report uses the same)
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; pageSize: number; exams: Exam[] } | null>(null);
@@ -226,8 +226,15 @@ function AdminExams() {
   const router = useRouter();
   const tab = sp.get('tab') === 'grades' ? 'grades' : 'exams';
   const examId = sp.get('examId');
-  const go = (t: 'exams' | 'grades', exam?: string) =>
-    router.replace(t === 'grades' ? `/admin/exams?tab=grades${exam ? `&examId=${encodeURIComponent(exam)}` : ''}` : '/admin/exams', { scroll: false });
+  const startPhase = sp.get('phase') === 'live' ? 'live' : 'all';
+  const go = (t: 'exams' | 'grades', exam?: string, live?: boolean) =>
+    router.replace(t === 'grades' ? `/admin/exams?tab=grades${exam ? `&examId=${encodeURIComponent(exam)}` : ''}` : `/admin/exams${live ? '?phase=live' : ''}`, { scroll: false });
+
+  // the two "right now" numbers (moved here from the admin overview)
+  const [now, setNow] = useState<{ live_exams: number; attempts_week: number } | null>(null);
+  useEffect(() => {
+    fetch('/api/admin/overview', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setNow(d)).catch(() => {});
+  }, []);
 
   return (
     <main className="page space-y-5">
@@ -235,12 +242,26 @@ function AdminExams() {
         <h1 className="page-title">Exams &amp; grades</h1>
         <p className="page-sub">Every exam on WASABI and every handed-in paper. Open one to manage it like its teacher.</p>
       </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button type="button" onClick={() => go('exams', undefined, true)} className="ov-tile ov-tile-row" style={{ '--c': '16 185 129' } as React.CSSProperties}>
+          <span className="ov-tile-icon" aria-hidden>{now?.live_exams ? <i className="ov-live-dot" /> : '⏸'}</span>
+          <span className="ov-tile-n stat-value">{now ? now.live_exams : '–'}</span>
+          <span className="ov-tile-label">Exams running now</span>
+          <span className="ov-tile-go" aria-hidden>→</span>
+        </button>
+        <button type="button" onClick={() => go('grades')} className="ov-tile ov-tile-row" style={{ '--c': '59 130 246' } as React.CSSProperties}>
+          <span className="ov-tile-icon" aria-hidden>📈</span>
+          <span className="ov-tile-n stat-value">{now ? now.attempts_week : '–'}</span>
+          <span className="ov-tile-label">Exam attempts this week</span>
+          <span className="ov-tile-go" aria-hidden>→</span>
+        </button>
+      </div>
       <div className="seg-tabs seg-tabs-2" role="tablist" style={{ '--at': tab === 'exams' ? 0 : 1 } as React.CSSProperties}>
         <span className="seg-tabs-pill" aria-hidden />
         <button role="tab" aria-selected={tab === 'exams'} onClick={() => go('exams')} className="seg-tab">📝 Exams</button>
         <button role="tab" aria-selected={tab === 'grades'} onClick={() => go('grades')} className="seg-tab">🎓 Grades</button>
       </div>
-      {tab === 'exams' ? <ExamsTab showGrades={(e) => go('grades', e.id)} /> : <GradesTab examId={examId} clearExam={() => go('grades')} />}
+      {tab === 'exams' ? <ExamsTab key={startPhase} startPhase={startPhase} showGrades={(e) => go('grades', e.id)} /> : <GradesTab examId={examId} clearExam={() => go('grades')} />}
     </main>
   );
 }

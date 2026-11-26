@@ -1068,3 +1068,35 @@ html[data-theme="manga"] .search-select-pop { border: 2.5px solid #111; border-r
   body.report-printing .report-table tr { break-inside: avoid; }
   body.report-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- admin overview (app/admin/page.tsx) and the Exams page's "right now" tiles ---------- */
+.ov-hero { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  border: 1px solid var(--line); border-radius: 1.1rem; padding: 1.6rem 1.75rem;
+  background: radial-gradient(120% 140% at 0% 0%, rgb(99 102 241 / .22), transparent 55%), radial-gradient(90% 120% at 100% 100%, rgb(236 72 153 / .14), transparent 60%), var(--surface); }
+.ov-hero-kicker { font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: .2rem; }
+.ov-hero-mark { font-size: 6.5rem; font-weight: 900; line-height: 1; opacity: .07; user-select: none; margin: -1.5rem -.5rem -1.5rem 0; }
+.ov-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.25rem; background: var(--surface); }
+.ov-waiting-on { border-color: rgb(245 158 11 / .6); background: linear-gradient(120deg, rgb(245 158 11 / .12), var(--surface) 60%); }
+.ov-waiting-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 999px; font-size: 1.2rem; font-weight: 700;
+  background: rgb(16 185 129 / .15); color: rgb(16 185 129); }
+.ov-waiting-on .ov-waiting-icon { background: rgb(245 158 11 / .18); }
+.ov-tiles { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); }
+.ov-tile { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: .15rem; text-align: left; border: 1px solid var(--line); border-radius: 1rem;
+  padding: 1.1rem 1.2rem 1.2rem; background: linear-gradient(160deg, rgb(var(--c) / .14), transparent 55%), var(--surface);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.ov-tile::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, rgb(var(--c)), rgb(var(--c) / 0)); }
+.ov-tile:hover { transform: translateY(-3px); border-color: rgb(var(--c) / .7); box-shadow: 0 12px 28px -12px rgb(var(--c) / .55); }
+.ov-tile-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: .8rem; font-size: 1.3rem; margin-bottom: .6rem; background: rgb(var(--c) / .18); }
+.ov-tile-n { line-height: 1.1; }
+.ov-tile-label { font-weight: 600; color: var(--text); }
+.ov-tile-text { font-size: .8rem; color: var(--muted); display: inline-flex; align-items: center; gap: .35rem; }
+.ov-live { color: rgb(16 185 129); font-weight: 600; }
+.ov-live-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 999px; background: rgb(16 185 129); box-shadow: 0 0 0 0 rgb(16 185 129 / .6); animation: ov-pulse 1.6s infinite; }
+@keyframes ov-pulse { 70% { box-shadow: 0 0 0 .5rem rgb(16 185 129 / 0); } 100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0); } }
+.ov-tile-go { position: absolute; top: 1.1rem; right: 1.2rem; color: rgb(var(--c)); font-weight: 700; transition: transform .18s ease; }
+.ov-tile:hover .ov-tile-go { transform: translateX(3px); }
+.ov-tile-row { flex-direction: row; align-items: center; gap: .9rem; padding: .9rem 1.2rem; }
+.ov-tile-row .ov-tile-icon { margin: 0; }
+.ov-tile-row .ov-tile-go { position: static; margin-left: auto; }
+@media (max-width: 640px) { .ov-hero { padding: 1.2rem; } .ov-hero-mark { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ov-tile, .ov-tile-go { transition: none; } .ov-live-dot { animation: none; } }

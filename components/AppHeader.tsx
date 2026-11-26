@@ -18,10 +18,11 @@ const NAV: Record<string, { href: string; label: string; match: RegExp }[]> = {
   admin: [
     { href: '/admin', label: 'Overview', match: /^\/admin$/ },
     { href: '/admin/students', label: 'Students', match: /^\/admin\/(students|users)/ },
-    { href: '/admin/teachers', label: 'Teachers', match: /^\/admin\/(teachers|admins)/ },
+    { href: '/admin/teachers', label: 'Teachers', match: /^\/admin\/teachers/ },
     { href: '/admin/approvals', label: 'Approvals', match: /^\/admin\/approvals/ },
     { href: '/admin/courses', label: 'Courses', match: /^\/admin\/courses|^\/teacher\/(courses|grades)/ },
     { href: '/admin/exams', label: 'Exams', match: /^\/admin\/exams|^\/teacher\/(exams|attempts)/ },
+    { href: '/admin/admins', label: 'Admins', match: /^\/admin\/admins/ },
   ],
 };
 
@@ -75,7 +76,7 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
   return (
     <div className="sticky top-0 z-40 shadow-lg shadow-black/10">
       <header className="border-b backdrop-blur" style={{ background: 'var(--header-bg)' }}>
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
           <Link href={home} className="flex items-center gap-2 font-extrabold tracking-tight">
             <span className="grid h-7 w-7 place-items-center rounded-lg text-sm text-white" style={{ background: 'linear-gradient(135deg,#3b82f6,#0ea5e9)' }}>W</span>
             <span className="hidden text-white sm:inline">WASABI</span>
@@ -85,7 +86,7 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
               const on = l.match.test(path);
               return (
                 <Link key={l.href} href={l.href} aria-current={on ? 'page' : undefined}
-                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${on ? 'text-white' : 'text-slate-400 hover:text-white'}`}
+                  className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium ${on ? 'text-white' : 'text-slate-400 hover:text-white'}`}
                   style={on ? { background: 'var(--surface-3)' } : undefined}>
                   {l.label}
                 </Link>
