@@ -1,7 +1,9 @@
 'use client';
-// components/ReportButton.tsx — "⬇ Download report": fetches every row that matches the list's search and filters
-// (the list API with all=1, not only the page on screen) and saves it as a CSV file that opens in Excel / Sheets.
-import { useState } from 'react';
+// components/ReportButton.tsx — "📄 Generate report": fetches every row that matches the list's search and filters
+// (the list API with all=1, not only the page on screen) and shows it as a report sheet first.
+// From there: 🖨 Print (or Save as PDF in the print dialog), or ⬇ Download CSV (opens in Excel / Sheets).
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export type Col<T> = [header: string, value: (row: T) => unknown];
 
@@ -21,39 +23,113 @@ export function toCsv<T>(rows: T[], cols: Col<T>[]): string {
 
 export const dateCell = (s: string | null | undefined) => (s ? new Date(s).toLocaleString('sv-SE').slice(0, 16) : ''); // 2026-11-26 14:05
 
-export default function ReportButton<T>({ url, pick, cols, name, label = 'Download report' }: {
+const show = (v: unknown) => (v == null ? '' : v instanceof Date ? v.toLocaleString() : String(v));
+
+// "wasabi-grades-exam" → "Grades exam"
+const titleOf = (name: string) => { const t = name.replace(/^wasabi-/, '').replace(/-/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+
+// the filters a reader can understand from the query (ids of teachers / courses are left out)
+function filtersOf(url: string): string[] {
+  const sp = new URL(url, 'http://x').searchParams;
+  const out: string[] = [];
+  const day = (s: string) => new Date(s).toLocaleDateString('sv-SE');
+  const from = sp.get('from'), to = sp.get('to');
+  if (from || to) out.push(`${from ? day(from) : '…'} – ${to ? day(new Date(new Date(to).getTime() - 1).toISOString()) : 'today'}`);
+  for (const k of ['status', 'phase', 'state']) { const v = sp.get(k); if (v && v !== 'all') out.push(`${k}: ${v}`); }
+  if (sp.get('teacherId') || sp.get('courseId') || sp.get('sectionId')) out.push('teacher / course / section filter on');
+  const q = sp.get('q'); if (q) out.push(`search “${q}”`);
+  return out;
+}
+
+export default function ReportButton<T>({ url, pick, cols, name, title, label = 'Generate report' }: {
   url: string;                       // the list API with the current search / filters (all=1 is added here)
   pick: (data: any) => T[];          // the rows in its answer
   cols: Col<T>[];
   name: string;                      // file name, without the date and .csv
+  title?: string;                    // report heading (default: from the name)
   label?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  async function go() {
+  const [rows, setRows] = useState<T[] | null>(null);
+  const [made, setMade] = useState<Date | null>(null);
+
+  async function generate() {
     setBusy(true); setErr('');
     try {
       const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'all=1', { cache: 'no-store' });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error ?? 'Could not make the report');
-      const blob = new Blob([toCsv(pick(d), cols)], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${name}-${new Date().toLocaleDateString('sv-SE')}.csv`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      setRows(pick(d)); setMade(new Date());
     } catch (e: any) {
       setErr(e?.message ?? 'Could not make the report');
     } finally {
       setBusy(false);
     }
   }
+
+  function download() {
+    if (!rows) return;
+    const blob = new Blob([toCsv(rows, cols)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name}-${new Date().toLocaleDateString('sv-SE')}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // Esc closes; while open, printing shows only the report (see .report-printing in globals.css)
+  useEffect(() => {
+    if (!rows) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setRows(null); };
+    document.addEventListener('keydown', esc);
+    document.body.classList.add('report-printing');
+    return () => { document.removeEventListener('keydown', esc); document.body.classList.remove('report-printing'); };
+  }, [rows]);
+
+  const heading = title ?? `${titleOf(name)} report`;
+  const filters = filtersOf(url);
+
   return (
     <span className="inline-flex items-center gap-2">
-      <button type="button" onClick={go} disabled={busy} className="btn" title="Every row that matches the search and filters, as a CSV file (Excel, Google Sheets)">
-        {busy ? 'Making the report…' : `⬇ ${label}`}
+      <button type="button" onClick={generate} disabled={busy} className="btn" title="Every row that matches the search and filters, as a report you can print or download">
+        {busy ? 'Generating the report…' : `📄 ${label}`}
       </button>
       {err && <span className="text-xs text-red-400">{err}</span>}
+      {rows && made && createPortal(
+        <div className="report-backdrop" role="dialog" aria-modal="true" aria-label={heading} onMouseDown={(e) => { if (e.target === e.currentTarget) setRows(null); }}>
+          <div className="report-box">
+            <div className="report-actions">
+              <b className="mr-auto">Report ready · {rows.length} row{rows.length === 1 ? '' : 's'}</b>
+              <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!rows.length}>🖨 Print / Save as PDF</button>
+              <button type="button" className="btn" onClick={download} disabled={!rows.length}>⬇ Download CSV</button>
+              <button type="button" className="btn" onClick={() => setRows(null)} aria-label="Close">✕</button>
+            </div>
+            <div className="report-sheet">
+              <header className="report-head">
+                <div>
+                  <h2>{heading}</h2>
+                  <p>WASABI · generated {made.toLocaleString()}</p>
+                </div>
+                <div className="report-count"><b>{rows.length}</b><span>row{rows.length === 1 ? '' : 's'}</span></div>
+              </header>
+              <p className="report-filters">{filters.length ? <>Filters: {filters.join(' · ')}</> : 'All records (no filters)'}</p>
+              {rows.length === 0 ? <p className="report-empty">Nothing matches these filters.</p> : (
+                <table className="report-table">
+                  <thead><tr><th>#</th>{cols.map(([h]) => <th key={h}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {rows.map((r, i) => (
+                      <tr key={i}><td>{i + 1}</td>{cols.map(([h, f]) => <td key={h}>{show(f(r))}</td>)}</tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p className="report-foot">End of report · {rows.length} row{rows.length === 1 ? '' : 's'}</p>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </span>
   );
 }
