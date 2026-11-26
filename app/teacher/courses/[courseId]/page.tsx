@@ -66,6 +66,7 @@ export default function CoursePage() {
   const [tab, setTabState] = useState<Tab>('overview');
   const [openForm, setOpenForm] = useState<'add' | 'edit' | null>(null); // a form to show open when the tab opens
   const [part, setPartState] = useState<StudentsPart>('members');
+  const [addTick, setAddTick] = useState(0); // each press of Add exam opens a fresh form
   const setPart = (x: StudentsPart) => {
     setPartState(x);
     const u = new URL(window.location.href);
@@ -163,7 +164,8 @@ export default function CoursePage() {
                 ? `You teach section ${course.sections.filter((x) => x.teacher_id === course.meId).map((x) => x.name).join(', ') || '—'}` : 'School admin view'} · course teacher: {course.teacherName}</span>
             )}
             <button onClick={() => go('settings', 'edit')} className="btn">✏️ Edit course</button>
-            {course.canTeach && <button onClick={() => go('exams', 'add')} className="auth-button w-auto px-4">+ Add exam</button>}
+            {/* the one Add exam button: opens the Exams tab with the new-exam form (again after a Cancel) */}
+            {course.canTeach && <button onClick={() => { setAddTick((n) => n + 1); go('exams', 'add'); }} className="auth-button w-auto px-4">+ Add exam</button>}
           </div>
         </div>
       </div>
@@ -183,7 +185,7 @@ export default function CoursePage() {
 
       {tab === 'overview' && <CourseOverview course={course} go={go} />}
 
-      {tab === 'exams' && <ExamsTab key={openForm === 'add' ? 'adding' : 'list'} startAdding={openForm === 'add'} course={course} onCreated={(id) => router.push(`/teacher/exams/${id}`)}
+      {tab === 'exams' && <ExamsTab key={openForm === 'add' ? `adding-${addTick}` : 'list'} startAdding={openForm === 'add'} course={course} onCreated={(id) => router.push(`/teacher/exams/${id}`)}
         onAddSection={(batchId, name) => structure({ action: 'add_section', batchId, name }, `Section ${name} added.`)} />}
 
       {tab === 'settings' && <CourseDetails course={course} busy={busy} structure={structure}
@@ -530,7 +532,6 @@ function ExamsTab({ course, onCreated, onAddSection, startAdding = false }: {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input placeholder="Search exams" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search exams" />
         </label>
-        {course.canTeach && !adding && <button onClick={() => setAdding(true)} className="auth-button w-auto px-4">+ Add new exam</button>}
       </div>
       {/* past, running, coming and drafts (saved papers that are not published yet) */}
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">

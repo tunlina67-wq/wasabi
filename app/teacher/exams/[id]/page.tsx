@@ -95,6 +95,9 @@ export default function ExamEditor() {
   const [copying, setCopying] = useState(false);
   const [setFilter, setSetFilter] = useState('');
   const [fileNote, setFileNote] = useState<string | null>(null);
+  const [openQs, setOpenQs] = useState<string[]>([]); // question cards unfolded (all options shown)
+  const toggleQ = (qid: string) => setOpenQs((xs) => (xs.includes(qid) ? xs.filter((x) => x !== qid) : [...xs, qid]));
+  useEffect(() => { if (!fileNote) return; const t = setTimeout(() => setFileNote(null), 6000); return () => clearTimeout(t); }, [fileNote]);
   // import box
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
@@ -488,10 +491,12 @@ export default function ExamEditor() {
               const all = rows.flatMap((r) => cols.map((c) => cell(r.id, c)));
               const maxPts = Math.max(...all.map((c) => c.pts));
               const maxN = Math.max(...all.map((c) => c.n));
+              const uneven = all.some((c) => c.n === 0 || c.pts !== maxPts || c.n !== maxN);
               return (
-                <details open className="shrink-0 overflow-hidden rounded-xl border" style={{ background: 'var(--surface)' }}>
-                  <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-200">
-                    📊 Papers overview <span className="font-normal text-slate-400">· questions / points</span>
+                <details open={uneven} className="papers-overview shrink-0 overflow-hidden rounded-xl border" style={{ background: 'var(--surface)' }}>
+                  <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold text-slate-200">
+                    <span>📊 Papers overview <span className="font-normal text-slate-400">· {rows.length * cols.length} papers</span></span>
+                    {uneven ? <span className="badge badge-warn">uneven</span> : <span className="badge badge-ok">✓ all equal</span>}
                   </summary>
                   <div className="overflow-x-auto border-t">
                     <table className="w-full text-xs">
@@ -596,15 +601,15 @@ export default function ExamEditor() {
       )}
 
       {/* ===================== page tabs ===================== */}
-      <div className="mb-5 mt-5 flex gap-1 overflow-x-auto border-b" role="tablist">
+      <div className="course-tabs mb-5 mt-5" role="tablist">
         {([
           ['questions', '📝 Questions', `${exam.questions.length}`],
           ['settings', '⚙️ Settings', MODE_LABEL[exam.mode]],
           ['details', '🗓 Details', ''],
         ] as const).map(([k, label, extra]) => (
-          <button key={k} role="tab" aria-selected={pageTab === k} onClick={() => { setPageTab(k); setNotice(''); setError(''); }}
-            className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${pageTab === k ? 'border-blue-500 text-slate-100' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>
-            {label}{extra && <span className="badge">{extra}</span>}
+          <button key={k} role="tab" aria-selected={pageTab === k} aria-current={pageTab === k ? 'page' : undefined} onClick={() => { setPageTab(k); setNotice(''); setError(''); }}
+            className="course-tab">
+            {label}{extra && <span className="course-tab-num">{extra}</span>}
           </button>
         ))}
       </div>
@@ -626,14 +631,23 @@ export default function ExamEditor() {
               try { const d = JSON.parse(raw); copyQuestions(String(d.from), (d.ids ?? []).map(String)); } catch { /* not ours */ }
             }}>
             {dropOn && <div className="drop-hint">📥 Drop to add {pastSet ? `to Set ${pastSet}` : 'to this exam'}{pastSec ? ` · Section ${secName(pastSec)} only` : ''}</div>}
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="flex flex-wrap gap-1.5 text-sm">
-                <span className="badge">{[secFilter && `Section ${secName(secFilter)}`, setFilter && `Set ${setFilter}`].filter(Boolean).join(' · ')}{secFilter || setFilter ? ': ' : ''}{shown.length} questions · {shownTotal} points</span>
-                {ALL_TYPES.map((t) => {
-                  const n = shown.filter((q) => q.type === t).length;
-                  return n ? <span key={t} className={`badge ${TYPE_BADGE[t]}`}>{n} {TYPE_LABEL[t].toLowerCase()}</span> : null;
-                })}
-              </p>
+            <div className="q-toolbar mb-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-sm text-slate-300">
+                  {(secFilter || setFilter) && <span className="text-slate-400">{[secFilter && `Section ${secName(secFilter)}`, setFilter && `Set ${setFilter}`].filter(Boolean).join(' · ')}: </span>}
+                  <b className="text-slate-100">{shown.length}</b> question{shown.length === 1 ? '' : 's'} · <b className="text-slate-100">{shownTotal}</b> pts
+                </span>
+                <span className="flex flex-wrap gap-2 text-xs text-slate-400">
+                  {ALL_TYPES.map((t) => {
+                    const n = shown.filter((q) => q.type === t).length;
+                    return n ? <span key={t} className="inline-flex items-center gap-1"><span className={`q-dot q-dot-${t}`} />{n} {TYPE_LABEL[t].toLowerCase()}</span> : null;
+                  })}
+                </span>
+                {shown.length > 0 && (
+                  <button type="button" className="text-xs text-blue-300 hover:underline"
+                    onClick={() => setOpenQs(openQs.length ? [] : shown.map((q) => q.id))}>{openQs.length ? 'Fold all' : 'Unfold all'}</button>
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 {secs.length > 1 && (
                   <div className="seg" role="group" aria-label="Show section">
@@ -678,36 +692,44 @@ export default function ExamEditor() {
             ) : (
               <ol className="space-y-2.5">
                 {/* numbered by place in the list shown, so a paper reads 1, 2, 3… with no gaps */}
-                {shown.map((q, i) => (
-                  <li key={q.id} className={`rounded-xl border p-3.5 transition ${q.needs_review ? 'border-amber-500/70' : ''} ${editingId === q.id ? 'ring-2 ring-blue-500' : ''}`}
-                    style={{ background: 'var(--surface)' }}>
+                {shown.map((q, i) => {
+                  const open = openQs.includes(q.id) || editingId === q.id;
+                  const right = q.options.map((o, j) => ({ o, j })).filter((x) => x.o.is_correct);
+                  const summary = isChoice(q.type)
+                    ? (right.length ? right.map((x) => `${String.fromCharCode(65 + x.j)}. ${x.o.option_text}`).join(' · ') : 'no right answer yet')
+                    : q.type === 'fill_blank' ? (answersOf(q) || 'no accepted answer yet') : 'marked by you after the exam';
+                  return (
+                  <li key={q.id} className={`q-card ${q.needs_review ? 'q-card-draft' : ''} ${editingId === q.id ? 'q-card-editing' : ''}`} data-open={open}>
                     <div className="flex items-start gap-3">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-blue-600/20 text-xs font-bold text-blue-200">{i + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <p className="min-w-0 flex-1 whitespace-pre-wrap font-medium text-slate-100">{q.question_text}</p>
-                          {editable && (
-                            <span className="flex shrink-0 gap-1">
-                              <button onClick={() => editFromList(q)} className={`btn px-2 py-0.5 text-xs ${q.needs_review ? 'border-amber-500/60 text-amber-300' : ''}`}
-                                title={sharedBeyond(q, secFilter) ? `Make Section ${secName(secFilter)}'s own version (the other sections keep the original)` : undefined}>
-                                {q.needs_review ? 'Finish' : 'Edit'}{sharedBeyond(q, secFilter) ? ` for ${secName(secFilter)}` : ''}
-                              </button>
-                              <button onClick={() => setDelQ(q)} className="btn btn-danger px-2 py-0.5 text-xs" aria-label="Delete question">✕</button>
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          <span className={`badge ${TYPE_BADGE[q.type]}`}>{TYPE_LABEL[q.type]}</span>
-                          <span className="badge">{Number(q.points)} pt</span>
-                          {labels.length > 1 && <span className="badge">{q.question_set ? `Set ${q.question_set} only` : 'Every set'}</span>}
-                          {secs.length > 1 && (q.section_ids?.length
-                            ? <span className="badge badge-info">Section {q.section_ids.map(secName).join(', ')} only</span>
-                            : <span className="badge">Every section</span>)}
-                          {Boolean(q.needs_review) && <span className="badge badge-warn">✎ draft: unfinished</span>}
-                        </div>
-                        {q.type === 'mcq_multi' && <p className="mt-2 text-xs font-medium text-green-300">Students see: “Select all correct answers”</p>}
+                      <span className={`q-num q-num-${q.type}`}>{i + 1}</span>
+                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => toggleQ(q.id)} aria-expanded={open}>
+                        <p className={`whitespace-pre-wrap font-medium text-slate-100 ${open ? '' : 'line-clamp-2'}`}>{q.question_text}</p>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                          <span className={`q-type q-type-${q.type}`}>{TYPE_LABEL[q.type]}</span>
+                          <span>{Number(q.points)} pt</span>
+                          {labels.length > 1 && q.question_set && <span className="badge">Set {q.question_set} only</span>}
+                          {secs.length > 1 && !!q.section_ids?.length && <span className="badge badge-info">Section {q.section_ids.map(secName).join(', ')} only</span>}
+                          {Boolean(q.needs_review) && <span className="badge badge-warn">✎ unfinished</span>}
+                          {!open && <span className={`min-w-0 truncate ${/^no /.test(summary) ? 'text-amber-300' : q.type === 'paragraph' ? 'text-slate-500' : 'text-green-300'}`}>{q.type === 'paragraph' ? '' : '✓ '}{summary}</span>}
+                        </span>
+                      </button>
+                      <span className="flex shrink-0 items-center gap-1">
+                        {editable && (
+                          <>
+                            <button onClick={() => editFromList(q)} className={`q-icon ${q.needs_review ? 'text-amber-300' : ''}`}
+                              title={sharedBeyond(q, secFilter) ? `Make Section ${secName(secFilter)}'s own version (the other sections keep the original)` : q.needs_review ? 'Finish this question' : 'Edit'}
+                              aria-label="Edit question">✎{sharedBeyond(q, secFilter) ? <span className="ml-0.5 text-[10px]">{secName(secFilter)}</span> : ''}</button>
+                            <button onClick={() => setDelQ(q)} className="q-icon hover:text-red-300" aria-label="Delete question" title="Delete">🗑</button>
+                          </>
+                        )}
+                        <button type="button" onClick={() => toggleQ(q.id)} className="q-icon q-chev" aria-label={open ? 'Fold' : 'Unfold'}>›</button>
+                      </span>
+                    </div>
+                    <div className="fold" data-open={open}><div>
+                      <div className="pl-10 pt-2.5">
+                        {q.type === 'mcq_multi' && <p className="mb-1.5 text-xs font-medium text-green-300">Students see: “Select all correct answers”</p>}
                         {isChoice(q.type) && (
-                          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                          <ul className="grid gap-1 sm:grid-cols-2">
                             {q.options.map((o, j) => (
                               <li key={o.id} className={`rounded-lg border px-2.5 py-1 text-sm ${o.is_correct ? 'border-green-600/60 bg-green-500/10 text-green-300' : 'text-slate-300'}`}>
                                 <b className="mr-1">{String.fromCharCode(65 + j)}.</b>{o.option_text}{Boolean(o.is_correct) && ' ✓'}
@@ -716,16 +738,19 @@ export default function ExamEditor() {
                           </ul>
                         )}
                         {q.type === 'fill_blank' && (
-                          <p className="mt-2 text-sm">
-                            <span className="text-slate-400">Accepted: </span>
-                            {answersOf(q) ? <span className="text-green-300">{answersOf(q)}</span> : <span className="text-amber-300">none yet</span>}
-                          </p>
+                          <p className="text-sm"><span className="text-slate-400">Accepted: </span>
+                            {answersOf(q) ? <span className="text-green-300">{answersOf(q)}</span> : <span className="text-amber-300">none yet</span>}</p>
                         )}
-                        {q.type === 'paragraph' && <p className="mt-1.5 text-xs text-slate-500">Marked by the teacher after the exam.</p>}
+                        {q.type === 'paragraph' && <p className="text-xs text-slate-500">A written answer: you mark it after the exam.</p>}
+                        <p className="mt-2 flex flex-wrap gap-1 text-[11px] text-slate-500">
+                          {labels.length > 1 && !q.question_set && <span>every set</span>}
+                          {secs.length > 1 && !q.section_ids?.length && <span>· every section</span>}
+                        </p>
                       </div>
-                    </div>
+                    </div></div>
                   </li>
-                ))}
+                  );
+                })}
               </ol>
             )}
             {!editable && (
@@ -759,22 +784,15 @@ export default function ExamEditor() {
                   </span>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-2 border-b p-3" role="tablist" aria-label="How to add questions">
-                  <button type="button" role="tab" aria-selected={addTab === 'one'} onClick={() => setAddTab('one')} className={tile(addTab === 'one')}>
-                    <span className="text-xl">✍️</span>
-                    <span className="block text-sm font-semibold text-slate-100">Write a question</span>
-                    <span className="block text-xs text-slate-400">One at a time</span>
-                  </button>
-                  <button type="button" role="tab" aria-selected={addTab === 'import'} onClick={() => setAddTab('import')} className={tile(addTab === 'import')}>
-                    <span className="text-xl">📄</span>
-                    <span className="block text-sm font-semibold text-slate-100">Import a file</span>
-                    <span className="block text-xs text-slate-400">Many at once: Word / text</span>
-                  </button>
-                  <button type="button" role="tab" aria-selected={addTab === 'past'} onClick={() => setAddTab('past')} className={tile(addTab === 'past')}>
-                    <span className="text-xl">📚</span>
-                    <span className="block text-sm font-semibold text-slate-100">Past exams</span>
-                    <span className="block text-xs text-slate-400">Drag questions in</span>
-                  </button>
+                <div className="border-b p-3">
+                  <div className="seg-tabs max-w-none" role="tablist" aria-label="How to add questions" style={{ '--at': ['one', 'import', 'past'].indexOf(addTab) } as React.CSSProperties}>
+                    <span className="seg-tabs-pill" aria-hidden />
+                    {([['one', '✍️', 'Write'], ['import', '📄', 'Import file'], ['past', '📚', 'Past exams']] as const).map(([k, icon, label]) => (
+                      <button key={k} type="button" role="tab" aria-selected={addTab === k} onClick={() => setAddTab(k)} className="seg-tab">
+                        <span aria-hidden>{icon}</span> {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 

@@ -574,3 +574,27 @@ input[type="password"]::-ms-clear { display: none; }
 .drag-chip { cursor: grab; border-radius: 999px; padding: .2rem .6rem; color: #c7d2fe; border: 1px dashed rgb(99 102 241 / .6); background: rgb(99 102 241 / .12); }
 .drop-target { outline: 2px dashed rgb(99 102 241 / .8); outline-offset: 6px; border-radius: 1rem; background: rgb(99 102 241 / .05); }
 .drop-hint { position: sticky; top: .5rem; z-index: 5; margin-bottom: .75rem; padding: .6rem .9rem; border-radius: .75rem; text-align: center; font-weight: 600; color: #fff; background: linear-gradient(135deg, #3b82f6, #8b5cf6); box-shadow: 0 10px 26px -12px rgb(99 102 241 / .9); }
+
+
+/* ---------- exam editor: toolbar, folding question cards ---------- */
+.q-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: .6rem .8rem; border-radius: 1rem; border: 1px solid var(--line); background: var(--surface); }
+.q-dot { width: .55rem; height: .55rem; border-radius: 999px; display: inline-block; }
+.q-dot-mcq, .q-num-mcq { --qc: 217 91% 65%; }
+.q-dot-mcq_multi, .q-num-mcq_multi { --qc: 142 70% 50%; }
+.q-dot-fill_blank, .q-num-fill_blank { --qc: 199 89% 55%; }
+.q-dot-paragraph, .q-num-paragraph { --qc: 38 92% 55%; }
+.q-dot { background: hsl(var(--qc)); }
+.q-card { padding: .8rem .9rem; border-radius: 1rem; border: 1px solid var(--line); background: var(--surface); transition: border-color .2s, box-shadow .25s; }
+.q-card:hover { border-color: var(--line-strong); }
+.q-card[data-open="true"] { border-color: rgb(99 102 241 / .45); box-shadow: 0 14px 30px -22px rgb(99 102 241 / .7); }
+.q-card-draft { border-color: rgb(245 158 11 / .6); }
+.q-card-editing { box-shadow: 0 0 0 2px rgb(59 130 246 / .8); }
+.q-num { display: grid; width: 1.75rem; height: 1.75rem; flex-shrink: 0; place-items: center; border-radius: .55rem; font-size: .75rem; font-weight: 800; color: hsl(var(--qc)); background: hsl(var(--qc) / .14); border: 1px solid hsl(var(--qc) / .35); }
+.q-type { font-weight: 600; color: #cbd5e1; }
+.q-icon { display: inline-grid; min-width: 1.75rem; height: 1.75rem; place-items: center; padding: 0 .3rem; border-radius: .5rem; font-size: .8rem; color: var(--muted); transition: background .2s, color .2s; }
+.q-icon:hover { background: var(--surface-2); color: var(--text); }
+.q-chev { font-size: 1.05rem; transition: transform .3s cubic-bezier(.2,.8,.2,1), background .2s; }
+.q-card[data-open="true"] .q-chev { transform: rotate(90deg); color: #a5b4fc; }
+.papers-overview summary::-webkit-details-marker { display: none; }
+.papers-overview summary { list-style: none; }
+.papers-overview summary::marker { content: ""; }
