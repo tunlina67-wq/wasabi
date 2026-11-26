@@ -107,7 +107,7 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
       body: onlySection
         ? `Allow them into section ${check.listSection ?? '?'} (your list)? Accept puts them in your section; Reject tells them why.`
         : note,
-      link: `/teacher/courses/${course.id}?tab=students`,
+      link: `/teacher/courses/${course.id}?tab=students&part=requests`,
     }, { email: false }).catch(() => {});
   }
 
@@ -120,7 +120,7 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
         type: 'join_request',
         title: `${givenName} asked to join ${course.code}${sec?.name ? ` section ${sec.name}` : ''}`,
         body: `Student ID ${studentNo}. Accept or reject the request in the course's Students tab.`,
-        link: `/teacher/courses/${course.id}?tab=students`,
+        link: `/teacher/courses/${course.id}?tab=students&part=requests`,
       }, { email: false }).catch(() => {});
     }
   }

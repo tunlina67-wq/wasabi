@@ -166,3 +166,39 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     await conn.end();
   }
 }
+
+// The name a student goes by in this course (a nickname): { studentId, nickname } ('' = back to their account name).
+// Their account name, student ID and email are theirs and are not changed here.
+export async function PUT(req: NextRequest, { params }: Ctx) {
+  const user = getUserFromRequest(req);
+  if (!user) return bad('Not logged in', 401);
+  if (!isStaff(user)) return bad('Teachers only', 403);
+  const { courseId } = await params;
+  let body: any;
+  try { body = await req.json(); } catch { return bad('Invalid JSON'); }
+  const studentId = String(body.studentId ?? '');
+  const nickname = typeof body.nickname === 'string' ? body.nickname.trim().slice(0, 255) : '';
+  if (!studentId) return bad('Choose a student');
+
+  const conn = await getConnection();
+  try {
+    const acc = await courseAccess(conn, user, courseId, 'write');
+    if ('error' in acc) return acc.error;
+    const [cs]: any = await conn.execute(
+      `SELECT cs.batch_id, cs.section_id, u.student_no FROM course_students cs JOIN users u ON u.id = cs.student_id
+        WHERE cs.course_id = ? AND cs.student_id = ?`, [courseId, studentId]);
+    if (!cs[0]) return bad('This student is not in the course', 404);
+    const [r]: any = await conn.execute(
+      `UPDATE course_join_requests SET given_name = ? WHERE course_id = ? AND student_id = ?`, [nickname || null, courseId, studentId]);
+    if (!r.affectedRows) {
+      // added by the teacher without a request: keep the name on an accepted request row
+      await conn.execute(
+        `INSERT INTO course_join_requests (course_id, student_id, student_no, status, batch_id, section_id, decided_at, decided_by, given_name)
+         VALUES (?, ?, ?, 'accepted', ?, ?, ?, ?, ?)`,
+        [courseId, studentId, cs[0].student_no ?? '', cs[0].batch_id, cs[0].section_id, new Date(), user.id, nickname || null]);
+    }
+    return NextResponse.json({ ok: true, message: nickname ? `Name in this course: ${nickname}.` : 'Back to their account name.' });
+  } finally {
+    await conn.end();
+  }
+}

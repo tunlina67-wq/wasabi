@@ -25,7 +25,9 @@ function CheckBadge({ c, hasList }: { c?: Check; hasList: boolean }) {
   );
 }
 
-export default function JoinRequests({ courseId, onAccepted }: { courseId: string; onAccepted?: () => void }) {
+// always: also show the empty state and a search (the Students tab's "Join requests" part); otherwise only when someone waits
+export default function JoinRequests({ courseId, onAccepted, always = false }: { courseId: string; onAccepted?: () => void; always?: boolean }) {
+  const [q, setQ] = useState('');
   const [requests, setRequests] = useState<Request[]>([]);
   const [hasList, setHasList] = useState(false);
   const [error, setError] = useState('');
@@ -54,19 +56,30 @@ export default function JoinRequests({ courseId, onAccepted }: { courseId: strin
     if (action === 'accept') onAccepted?.();
   }
 
-  if (requests.length === 0 && !error) return null; // nothing waiting: show nothing
+  if (requests.length === 0 && !error && !always) return null; // nothing waiting: show nothing
+  const shown = requests.filter((r) => `${r.name} ${r.account_name ?? ''} ${r.email} ${r.student_no}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
-    <section className="mb-6 rounded-xl border border-amber-500/60 p-4" style={{ background: 'var(--surface)' }}>
-      <h2 className="mb-1 text-lg font-semibold">Join requests ({requests.length})</h2>
+    <section className={`rounded-xl border p-4 ${requests.length ? 'border-amber-500/60' : ''}`} style={{ background: 'var(--surface)' }}>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Join requests ({requests.length})</h2>
+        {requests.length > 0 && (
+          <label className="search-field max-w-xs">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input placeholder="Search name, email or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search join requests" />
+          </label>
+        )}
+      </div>
       <p className="mb-2 text-xs text-slate-400">
         {hasList
           ? 'Students who match your list (email, name and student ID) join by themselves. These need you: check them, then accept or reject.'
           : 'Check the student ID and name before accepting. Tip: upload a student list and matching students join by themselves.'}
       </p>
       {error && <p className="mb-2 text-sm text-red-400">{error}</p>}
+      {requests.length === 0 && <p className="py-4 text-center text-sm text-slate-400">✓ Nobody is waiting. New requests show up here by themselves (and in your 🔔).</p>}
+      {requests.length > 0 && shown.length === 0 && <p className="py-3 text-sm text-slate-400">No request matches.</p>}
       <ul className="divide-y text-sm">
-        {requests.map((r) => (
+        {shown.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
             <span className="min-w-0">
               <b className="text-slate-100">{r.name}</b> <span className="text-slate-400">{r.email}</span>

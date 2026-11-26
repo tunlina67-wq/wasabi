@@ -200,7 +200,8 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
           <button onClick={() => setAnswered(null)} className="text-slate-400 hover:text-slate-200" aria-label="Hide">✕</button>
         </p>
       )}
-      <p className="text-xs text-slate-400">{by === 'teacher' ? 'Type the teacher ID your teacher gave you (for example T-7K3Q9M) to see their courses.' : 'Got an invite link from your teacher? Just open it. Otherwise find the course by its code or name.'}</p>
+      {/* (with findBy the page already says how to join: only the teacher-ID hint is kept) */}
+      {(by === 'teacher' || !findBy) && <p className="text-xs text-slate-400">{by === 'teacher' ? 'Type the teacher ID your teacher gave you (for example T-7K3Q9M) to see their courses.' : 'Got an invite link from your teacher? Just open it. Otherwise find the course by its code or name.'}</p>}
       {!findBy && <div className="seg" role="group" aria-label="Find by">
         <button type="button" aria-pressed={by === 'course'} onClick={() => { setBy('course'); setFound([]); setTeacher(null); }}>Course</button>
         <button type="button" aria-pressed={by === 'teacher'} onClick={() => { setBy('teacher'); setFound([]); setQ(''); }}>Teacher ID</button>

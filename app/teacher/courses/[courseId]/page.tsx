@@ -30,12 +30,23 @@ type CourseExam = {
   id: string; title: string; status: 'draft' | 'published' | 'closed'; mode: string; start_time: string | null; end_time: string | null;
   duration_minutes: number; batch_id: string | null; section_ids: string[]; attempts: number; questions: number;
 };
-type Tab = 'overview' | 'exams' | 'students' | 'structure' | 'invites' | 'list' | 'grades' | 'settings';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'overview', label: 'Overview' }, { id: 'exams', label: 'Exams' }, { id: 'students', label: 'Students' },
-  { id: 'structure', label: 'Terms & sections' }, { id: 'invites', label: 'Invite links' }, { id: 'list', label: 'Student list' }, { id: 'grades', label: 'Grades' },
-  { id: 'settings', label: 'Edit course' },
+type Tab = 'overview' | 'exams' | 'students' | 'grades' | 'settings';
+// the Students tab has three parts: who is in the course, the list of who you expect, and join requests + invite links
+type StudentsPart = 'members' | 'list' | 'requests';
+const TABS: { id: Tab; label: string; icon: string[] }[] = [
+  { id: 'overview', label: 'Overview', icon: ['M3 3h7v9H3z', 'M14 3h7v5h-7z', 'M14 12h7v9h-7z', 'M3 16h7v5H3z'] },
+  { id: 'exams', label: 'Exams', icon: ['M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z', 'M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2', 'M9 12h6', 'M9 16h4'] },
+  { id: 'students', label: 'Students', icon: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'] },
+  { id: 'grades', label: 'Grades', icon: ['M22 10 12 5 2 10l10 5 10-5z', 'M6 12v5c3 2 9 2 12 0v-5'] },
+  { id: 'settings', label: 'Edit course', icon: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'] },
 ];
+// old addresses (?tab=structure / invites / list) still open the right place
+const OLD_TAB: Record<string, [Tab, StudentsPart?]> = { structure: ['settings'], invites: ['students', 'requests'], list: ['students', 'list'] };
+const TabIcon = ({ d }: { d: readonly string[] | string[] }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {d.map((x) => <path key={x} d={x} />)}
+  </svg>
+);
 type Person = { id: string; name: string; email: string };
 
 const day = (s: string | null) => (s ? new Date(s).toLocaleDateString() : '');
@@ -54,22 +65,34 @@ export default function CoursePage() {
   const [busy, setBusy] = useState(false);
   const [tab, setTabState] = useState<Tab>('overview');
   const [openForm, setOpenForm] = useState<'add' | 'edit' | null>(null); // a form to show open when the tab opens
+  const [part, setPartState] = useState<StudentsPart>('members');
+  const setPart = (x: StudentsPart) => {
+    setPartState(x);
+    const u = new URL(window.location.href);
+    if (x === 'members') u.searchParams.delete('part'); else u.searchParams.set('part', x);
+    window.history.replaceState(null, '', u.toString());
+  };
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    const t = sp.get('tab') as Tab | null;
-    if (t && TABS.some((x) => x.id === t)) setTabState(t);
+    const t = sp.get('tab');
+    if (t && TABS.some((x) => x.id === t)) setTabState(t as Tab);
+    else if (t && OLD_TAB[t]) { setTabState(OLD_TAB[t][0]); if (OLD_TAB[t][1]) setPart(OLD_TAB[t][1]!); }
+    const pt = sp.get('part');
+    if (pt === 'members' || pt === 'list' || pt === 'requests') setPart(pt);
     if (sp.get('add') === '1') setOpenForm('add');
     if (sp.get('edit') === '1') setOpenForm('edit');
   }, []);
-  function go(t: Tab, form: 'add' | 'edit' | null = null) {
+  function go(t: Tab, form: 'add' | 'edit' | null = null, studentsPart?: StudentsPart) {
     setOpenForm(form);
     setTab(t);
+    if (studentsPart) setPart(studentsPart);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function setTab(t: Tab) {
     setTabState(t);
     const u = new URL(window.location.href);
     u.searchParams.set('tab', t);
+    if (t !== 'students') u.searchParams.delete('part');
     window.history.replaceState(null, '', u.toString());
   }
 
@@ -145,11 +168,13 @@ export default function CoursePage() {
         </div>
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Course sections">
+      <nav className="course-tabs" aria-label="Course">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
-            className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${tab === t.id ? 'border-blue-500 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>
-            {t.label}{t.id === 'students' && course.pendingRequests > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-xs text-black">{course.pendingRequests}</span>}
+          <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined} className="course-tab">
+            <TabIcon d={t.icon} />
+            <span>{t.label}</span>
+            {t.id === 'students' && course.pendingRequests > 0 && <span className="course-tab-alert" title="Join requests waiting">{course.pendingRequests}</span>}
+            {t.id === 'exams' && course.exams.length > 0 && <span className="course-tab-num">{course.exams.length}</span>}
           </button>
         ))}
       </nav>
@@ -168,8 +193,8 @@ export default function CoursePage() {
           if (r.ok) router.push(course.access === 'platform_admin' ? '/admin/courses' : '/teacher/dashboard');
         }} />}
 
-      {/* ---------- batches & sections ---------- */}
-      {tab === 'structure' && <section className="rounded-lg border p-4">
+      {/* ---------- terms & sections (part of Edit course) ---------- */}
+      {tab === 'settings' && <section className="rounded-xl border p-4" style={{ background: 'var(--surface)' }}>
         <h2 className="text-lg font-semibold">Terms &amp; sections</h2>
         <p className="text-sm opacity-70">
           A term is one run of the course with its dates (e.g. &quot;1/2026&quot;). Start a new term for the next run; the old one keeps its
@@ -185,8 +210,11 @@ export default function CoursePage() {
       </section>}
 
       {/* ---------- invite links ---------- */}
-      {tab === 'invites' && <>
-      <section className="rounded-lg border p-4">
+      {tab === 'students' && <StudentsParts part={part} setPart={setPart} counts={{ members: course.students.length, toJoin: Math.max(0, course.roster.listed - course.roster.joined), requests: course.pendingRequests }} />}
+
+      {tab === 'students' && part === 'requests' && <>
+      <JoinRequests courseId={courseId} onAccepted={load} always />
+      <section className="rounded-xl border p-4" style={{ background: 'var(--surface)' }}>
         <h2 className="text-lg font-semibold">Invite links</h2>
         <p className="text-sm opacity-70">
           Share a link; anyone with it can see the course page. {course.orgId
@@ -230,19 +258,17 @@ export default function CoursePage() {
           {course.invites.length === 0 && <li className="text-sm opacity-70">No links yet: make one above.</li>}
         </ul>
       </section>
-      <p className="text-sm text-slate-400">Expecting particular students? Put them on your <button onClick={() => go('list')} className="text-blue-300 hover:underline">Student list</button>: matching students then join by themselves.</p>
+      <p className="text-sm text-slate-400">Expecting particular students? Put them on your <button onClick={() => setPart('list')} className="text-blue-300 hover:underline">expected list</button>: matching students then join by themselves.</p>
       </>}
 
       {/* ---------- the uploaded list: students still to join ---------- */}
-      {tab === 'list' && <StudentList courseId={courseId} course={course} busy={busy} setBusy={setBusy} setNotice={setNotice} reload={load} />}
+      {tab === 'students' && part === 'list' && <StudentList courseId={courseId} course={course} busy={busy} setBusy={setBusy} setNotice={setNotice} reload={load} />}
 
-      {tab === 'students' && <>
-      <JoinRequests courseId={courseId} onAccepted={load} />
-
-      {/* ---------- students ---------- */}
-      <section className="rounded-lg border p-4">
+      {tab === 'students' && part === 'members' && <>
+      {/* ---------- students in the course ---------- */}
+      <section className="rounded-xl border p-4" style={{ background: 'var(--surface)' }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Students ({shownStudents.length} shown of {course.students.length})</h2>
+          <h2 className="text-lg font-semibold">Students in the course <span className="text-sm font-normal text-slate-400">({shownStudents.length} shown of {course.students.length})</span></h2>
           <button onClick={async () => {
             setShowAdd(!showAdd);
             if (!allStudents.length) {
@@ -256,12 +282,21 @@ export default function CoursePage() {
             <option value="">All batches</option>
             {course.batches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.status === 'active' ? ' (running)' : b.status === 'ended' ? ' (ended)' : ''}</option>)}
           </select>
-          <select className="auth-input max-w-40" value={sectionFilter} onChange={(e) => setSectionFilter(e.target.value)} aria-label="Section">
-            <option value="">All sections</option>
-            <option value="none">No section</option>
-            {(batchFilter ? sectionsOf(batchFilter) : course.sections).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <input className="auth-input max-w-64" placeholder="Search name, email, ID" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <label className="search-field max-w-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input placeholder="Search name, nickname, email or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search students" />
+          </label>
+        </div>
+        {/* each section of the term, with how many students it has */}
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Section">
+          {[{ id: '', name: 'All sections', n: (course.students.filter((s) => !batchFilter || s.batch_id === batchFilter)).length },
+            ...(batchFilter ? sectionsOf(batchFilter) : course.sections).map((x) => ({ id: x.id, name: `Section ${x.name}`, n: course.students.filter((s) => s.section_id === x.id).length })),
+            ...(course.students.some((s) => !s.section_id && (!batchFilter || s.batch_id === batchFilter)) ? [{ id: 'none', name: 'No section', n: course.students.filter((s) => !s.section_id && (!batchFilter || s.batch_id === batchFilter)).length }] : []),
+          ].map((x) => (
+            <button key={x.id || 'all'} onClick={() => setSectionFilter(x.id)} aria-pressed={sectionFilter === x.id} className="chip-filter">
+              {x.name} <span className="chip-filter-n">{x.n}</span>
+            </button>
+          ))}
         </div>
 
         {showAdd && (
@@ -332,7 +367,16 @@ export default function CoursePage() {
                   <tr key={s.id}>
                     <td><input type="checkbox" aria-label={`Select ${s.name}`} checked={picked.includes(s.id)}
                       onChange={(e) => setPicked(e.target.checked ? [...picked, s.id] : picked.filter((x) => x !== s.id))} /></td>
-                    <td className="font-medium text-slate-100">{s.name}
+                    <td className="font-medium text-slate-100">
+                      <span className="inline-flex items-center gap-1.5">
+                        {s.name}
+                        <button className="text-xs text-slate-500 hover:text-blue-300" title="Name in this course (nickname)" aria-label={`Change ${s.name}'s name in this course`}
+                          onClick={async () => {
+                            const v = prompt(`Name of ${s.account_name ?? s.name} in ${course.code} (a nickname).\nLeave empty to use their account name.`, s.account_name && s.account_name !== s.name ? s.name : '');
+                            if (v === null) return;
+                            await call(`/api/teacher/courses/${courseId}/students`, 'PUT', { studentId: s.id, nickname: v }, 'Name saved.');
+                          }}>✎</button>
+                      </span>
                       {s.account_name && s.account_name !== s.name && <span className="block text-xs font-normal text-slate-500" title="The name on their WASABI account">account: {s.account_name}</span>}
                     </td>
                     <td className="text-xs text-slate-400">{s.email}</td>
@@ -373,22 +417,37 @@ export default function CoursePage() {
 
 // ---------------------------------------------------------------- pieces
 
-function CourseOverview({ course, go }: { course: Course; go: (t: Tab, form?: 'add' | 'edit' | null) => void }) {
+function StudentsParts({ part, setPart, counts }: { part: StudentsPart; setPart: (p: StudentsPart) => void; counts: { members: number; toJoin: number; requests: number } }) {
+  const parts: { k: StudentsPart; label: string; n: number; hot?: boolean }[] = [
+    { k: 'members', label: 'In the course', n: counts.members },
+    { k: 'list', label: 'Expected list', n: counts.toJoin },
+    { k: 'requests', label: 'Requests & links', n: counts.requests, hot: counts.requests > 0 },
+  ];
+  return (
+    <div className="seg-tabs max-w-2xl" role="tablist" aria-label="Students" style={{ '--at': parts.findIndex((x) => x.k === part) } as React.CSSProperties}>
+      <span className="seg-tabs-pill" aria-hidden />
+      {parts.map((x) => (
+        <button key={x.k} role="tab" aria-selected={part === x.k} onClick={() => setPart(x.k)} className="seg-tab">
+          <span className="truncate">{x.label}</span>
+          <span className={x.hot ? 'seg-tab-count' : 'seg-tab-num'} style={x.hot ? { background: '#f59e0b', color: '#1c1917' } : undefined}>{x.n}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CourseOverview({ course, go }: { course: Course; go: (t: Tab, form?: 'add' | 'edit' | null, part?: StudentsPart) => void }) {
   const running = course.batches.find((b) => b.status === 'active') ?? null;
   const sections = running ? course.sections.filter((x) => x.batch_id === running.id) : [];
   const [now] = useState(() => Date.now());
   const upcoming = course.exams.filter((e) => ['upcoming', 'ongoing', 'unscheduled'].includes(examPhase(e, now))).length;
   const drafts = course.exams.filter((e) => e.status === 'draft').length;
+  const toJoin = Math.max(0, course.roster.listed - course.roster.joined);
   const tiles: { icon: string; title: string; text: string; onClick: () => void; badge?: string; hot?: boolean; primary?: boolean; hide?: boolean }[] = [
-    { icon: '➕', title: 'Add exam', text: 'Create an exam for all sections or some, then add its questions.', onClick: () => go('exams', 'add'), primary: true, hide: !course.canTeach },
-    { icon: '📥', title: 'Join requests', text: course.pendingRequests ? 'Students are waiting for you to accept them.' : 'Nobody is waiting right now.', onClick: () => go('students'), badge: String(course.pendingRequests), hot: course.pendingRequests > 0 },
-    { icon: '📝', title: 'Exams', text: `${course.exams.length} exam(s): ${upcoming} coming up, ${drafts} draft(s).`, onClick: () => go('exams') },
-    { icon: '👥', title: 'Students', text: `${course.students.length} student(s). Add, move between sections, remove.`, onClick: () => go('students') },
-    { icon: '🧩', title: 'Terms & sections', text: running ? `Running: ${running.name} · sections ${sections.map((x) => x.name).join(', ') || 'none yet'}.` : 'No running term. Start one.', onClick: () => go('structure') },
-    { icon: '🔗', title: 'Invite links', text: `${course.invites.filter((i) => i.active).length} active link(s). Make and share links.`, onClick: () => go('invites') },
-    { icon: '📋', title: 'Student list', text: `${course.roster.listed} still to join. Upload who you expect (CSV).`, onClick: () => go('list') },
-    { icon: '📊', title: 'Grades', text: 'Each term’s exams: grades per exam and section, as CSV.', onClick: () => go('grades') },
-    { icon: '✏️', title: 'Edit course', text: 'Change the code, name, term or description, or delete the course.', onClick: () => go('settings', 'edit') },
+    { icon: '📝', title: 'Exams', text: `${course.exams.length} exam(s): ${upcoming} coming up, ${drafts} draft(s). Add, edit and search them.`, onClick: () => go('exams'), primary: true },
+    { icon: '👥', title: 'Students', text: `${course.students.length} in the course · ${toJoin} expected still to join.`, onClick: () => go('students', null, 'members') },
+    { icon: '📥', title: 'Join requests & links', text: course.pendingRequests ? 'Students are waiting for you to accept them.' : 'Nobody is waiting. Share an invite link.', onClick: () => go('students', null, 'requests'), badge: String(course.pendingRequests), hot: course.pendingRequests > 0 },
+    { icon: '🎓', title: 'Grades', text: 'Each term’s exams: grades per exam and section, as CSV.', onClick: () => go('grades') },
   ];
   return (
     <div className="space-y-6">
@@ -398,11 +457,10 @@ function CourseOverview({ course, go }: { course: Course; go: (t: Tab, form?: 'a
         <div className="stat"><div className="stat-value text-green-400">{upcoming}</div><div className="stat-label">exams coming up</div></div>
         <div className="stat"><div className={`stat-value ${course.pendingRequests ? 'text-amber-400' : ''}`}>{course.pendingRequests}</div><div className="stat-label">join requests</div></div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         {tiles.filter((t) => !t.hide).map((t) => (
           <button key={t.title} type="button" onClick={t.onClick}
-            className={`group flex flex-col rounded-xl border p-4 text-left transition hover:border-blue-500/60 ${t.primary ? 'border-blue-500/50' : ''} ${t.hot ? 'border-amber-500/60' : ''}`}
-            style={{ background: t.primary ? 'linear-gradient(160deg, rgb(37 99 235 / 0.18), var(--surface))' : 'var(--surface)' }}>
+            className={`overview-tile group ${t.primary ? 'overview-tile-primary' : ''} ${t.hot ? 'overview-tile-hot' : ''}`}>
             <span className="flex items-center justify-between">
               <span className="text-2xl">{t.icon}</span>
               {t.badge !== undefined && <span className={`badge ${t.hot ? 'badge-warn' : ''}`}>{t.badge}</span>}
@@ -456,21 +514,40 @@ function ExamsTab({ course, onCreated, onAddSection, startAdding = false }: {
   const [newSection, setNewSection] = useState('');
   const [secFilter, setSecFilter] = useState<Record<string, string>>({}); // per term: '' = all sections, or a section id
   const [openBatch, setOpenBatch] = useState<string | null>(course.batches.find((b) => b.status === 'active')?.id ?? course.batches[0]?.id ?? null);
-  const loose = course.exams.filter((e) => !e.batch_id || !course.batches.some((b) => b.id === e.batch_id));
+  const [q, setQ] = useState('');
+  const [phase, setPhase] = useState<'all' | 'ongoing' | 'upcoming' | 'finished' | 'draft'>('all');
+  const now = useNow();
+  const phaseOf = (e: CourseExam) => { const p = examPhase(e, now); return p === 'unscheduled' ? 'upcoming' : p; };
+  const fits = (e: CourseExam) => (phase === 'all' || phaseOf(e) === phase) && e.title.toLowerCase().includes(q.trim().toLowerCase());
+  const filtering = phase !== 'all' || q.trim() !== '';
+  const loose = course.exams.filter((e) => (!e.batch_id || !course.batches.some((b) => b.id === e.batch_id)) && fits(e));
+  const PHASES = [['all', 'All'], ['ongoing', 'Ongoing'], ['upcoming', 'Upcoming'], ['finished', 'Finished'], ['draft', 'Drafts']] as const;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-400">A term holds the dates; sections are the classes. One exam can go to all sections or to some.</p>
-        {course.canTeach && !adding && <button onClick={() => setAdding(true)} className="auth-button w-auto px-4">+ Add exam</button>}
+        <label className="search-field max-w-sm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input placeholder="Search exams" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search exams" />
+        </label>
+        {course.canTeach && !adding && <button onClick={() => setAdding(true)} className="auth-button w-auto px-4">+ Add new exam</button>}
+      </div>
+      {/* past, running, coming and drafts (saved papers that are not published yet) */}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
+        {PHASES.map(([k, label]) => (
+          <button key={k} onClick={() => setPhase(k)} aria-pressed={phase === k} className="chip-filter">
+            {label} <span className="chip-filter-n">{k === 'all' ? course.exams.length : course.exams.filter((e) => phaseOf(e) === k).length}</span>
+          </button>
+        ))}
       </div>
       {!course.canTeach && course.planNote && <p className="rounded-lg border border-amber-500/50 p-3 text-sm text-amber-300">{course.planNote}</p>}
       {adding && <AddExam course={course} onCancel={() => setAdding(false)} onCreated={onCreated} />}
 
       {course.batches.map((b) => {
-        const open = openBatch === b.id;
         const secs = course.sections.filter((x) => x.batch_id === b.id);
-        const exams = course.exams.filter((e) => e.batch_id === b.id);
+        const exams = course.exams.filter((e) => e.batch_id === b.id && fits(e));
+        if (filtering && exams.length === 0) return null; // searching: only terms with a match
+        const open = openBatch === b.id || (filtering && exams.length > 0);
         const only = secFilter[b.id] ?? '';
         // an exam for "all sections" belongs to every section; otherwise to the ones it names
         const shown = only ? exams.filter((e) => e.section_ids.length === 0 || e.section_ids.includes(only)) : exams;
@@ -937,6 +1014,22 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
   const [rows, setRows] = useState<ListRow[] | null>(null);
   const [secPick, setSecPick] = useState(''); // '' = every section
   const [sel, setSel] = useState<string[]>([]); // emails ticked for removal
+  const [lq, setLq] = useState('');           // search the list
+  const [joinedPick, setJoinedPick] = useState<'all' | 'not' | 'joined'>('all');
+  const [showUpload, setShowUpload] = useState(false);
+  const [editing, setEditing] = useState<{ email: string; name: string; studentNo: string; sectionId: string } | null>(null);
+  async function saveEdit() {
+    if (!editing) return;
+    setBusy(true);
+    const r = await fetch(`/api/teacher/courses/${courseId}/roster`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: editing.email, name: editing.name, studentNo: editing.studentNo, sectionId: editing.sectionId || null }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setNotice({ ok: false, text: d.error ?? 'Not saved' }); return; }
+    setEditing(null); await loadList();
+  }
+  // ended terms whose list is still here: it can be deleted for good
+  const endedWithList = course.batches.filter((b) => b.status === 'ended' && (rows ?? []).some((r) => r.batch_id === b.id));
   const loadList = useCallback(async () => {
     const r = await fetch(`/api/teacher/courses/${courseId}/roster`, { cache: 'no-store' });
     if (r.ok) setRows((await r.json()).roster);
@@ -956,9 +1049,18 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
     await loadList();
   }
   return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-lg font-semibold">My student list (CSV) · {course.roster.listed - course.roster.joined} still to join · {course.roster.joined} joined</h2>
-      <p className="text-sm opacity-70">
+    <section className="rounded-xl border p-4" style={{ background: 'var(--surface)' }}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Expected students</h2>
+        <button onClick={() => setShowUpload(!showUpload)} className={showUpload ? 'btn' : 'auth-button mt-0 w-auto px-4'}>{showUpload ? 'Close upload' : '⬆ Upload a list (CSV)'}</button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2 text-sm">
+        <span className="stat-mini"><b>{course.roster.listed}</b> on the list</span>
+        <span className="stat-mini stat-mini-ok"><b>{course.roster.joined}</b> joined</span>
+        <span className="stat-mini stat-mini-warn"><b>{Math.max(0, course.roster.listed - course.roster.joined)}</b> not yet</span>
+      </div>
+      {showUpload && <>
+      <p className="mt-3 text-sm opacity-70">
         Columns <code>name, email, student_no, section</code> (section = class code, created if new). No student ID? Leave that cell
         <b> blank</b> (<code>Ko Min,min@example.com,,A</code>). The list alone puts nobody in the course: students join when <b>they</b> ask
         (your invite link, search or teacher ID) and their email, name and ID match a row. Your section wins: if they ask for another
@@ -974,6 +1076,19 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
 
         </div>
       </form>
+      </>}
+      {endedWithList.map((b) => (
+        <p key={b.id} className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-slate-300">
+          <span>Term <b>{b.name}</b> has ended. Its list ({(rows ?? []).filter((r) => r.batch_id === b.id).length} students) is no longer needed.</span>
+          <button className="btn btn-danger px-3 py-1 text-xs" disabled={busy} onClick={async () => {
+            if (!confirm(`Delete the whole list of ${b.name} for good? Students who joined stay in the course and keep their grades.`)) return;
+            const r = await fetch(`/api/teacher/courses/${courseId}/roster`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batchId: b.id, all: true }) });
+            const d = await r.json().catch(() => ({}));
+            setNotice(r.ok ? { ok: true, text: `List of ${b.name} deleted (${d.deleted ?? 0} rows).` } : { ok: false, text: d.error ?? 'Not deleted' });
+            await loadList(); await reload();
+          }}>🗑 Delete this list</button>
+        </p>
+      ))}
       {result && (
         <div className="mt-2 rounded border p-2 text-sm">
           <b>{result.preApproved}</b> added · <b>{result.updated ?? 0}</b> updated · <b>{result.joined}</b> had asked and joined now ·
@@ -993,7 +1108,9 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
         } as const;
         const terms = [...new Set(rows.map((r) => r.batch ?? '—'))];
         const sections = [...new Set(rows.map((r) => r.section ?? '—'))].sort();
-        const shown = rows.filter((r) => !secPick || (r.section ?? '—') === secPick);
+        const shown = rows.filter((r) => (!secPick || (r.section ?? '—') === secPick)
+          && (joinedPick === 'all' || (joinedPick === 'joined') === (r.status === 'joined'))
+          && `${r.name} ${r.email} ${r.student_no ?? ''}`.toLowerCase().includes(lq.trim().toLowerCase()));
         const n = (st: ListRow['status']) => shown.filter((r) => r.status === st).length;
         return (
           <div className="mt-4">
@@ -1009,6 +1126,17 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
                   ))}
                 </div>
               )}
+            </div>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <label className="search-field max-w-xs">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                <input placeholder="Search name, email or ID" value={lq} onChange={(e) => setLq(e.target.value)} aria-label="Search the list" />
+              </label>
+              {([['all', 'Everyone'], ['not', 'Not joined yet'], ['joined', 'Joined']] as const).map(([k, label]) => (
+                <button key={k} onClick={() => setJoinedPick(k)} aria-pressed={joinedPick === k} className="chip-filter">
+                  {label} <span className="chip-filter-n">{k === 'all' ? rows.length : rows.filter((r) => (k === 'joined') === (r.status === 'joined')).length}</span>
+                </button>
+              ))}
             </div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <p className="flex flex-wrap gap-1.5 text-xs">
@@ -1053,7 +1181,9 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
                         {r.otherSection && <span className="badge badge-warn ml-1" title="They are in the course, but in another section than your list says">other section</span>}
                         {r.note && r.status !== 'joined' && <span className="mt-0.5 block max-w-xs text-xs text-amber-400">{r.note}</span>}
                       </td>
-                      <td className="text-right">
+                      <td className="whitespace-nowrap text-right">
+                        <button onClick={() => setEditing({ email: r.email, name: r.name, studentNo: r.student_no ?? '', sectionId: r.section_id ?? '' })}
+                          className="mr-2 text-xs text-blue-300 hover:underline">Edit</button>
                         <button onClick={async () => {
                           if (!confirm(`Take ${r.name} off the list? (If they already joined, they stay in the course.)`)) return;
                           await fetch(`/api/teacher/courses/${courseId}/roster`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: r.email }) });
@@ -1065,11 +1195,34 @@ function StudentList({ courseId, course, busy, setBusy, setNotice, reload }: {
                 </tbody>
               </table>
             </div>
+            {editing && (
+              <form onSubmit={(e) => { e.preventDefault(); saveEdit(); }} className="mt-3 grid gap-2 rounded-xl border border-blue-500/50 p-3 sm:grid-cols-[1fr_10rem_10rem_auto] sm:items-end" style={{ background: 'var(--surface-2)' }}>
+                <p className="text-xs text-slate-400 sm:col-span-4">Edit <b className="text-slate-200">{editing.email}</b> on your list (the email stays: it is how they are matched)</p>
+                <label className="text-xs text-slate-400">Name<input className="auth-input mt-0.5" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required maxLength={255} /></label>
+                <label className="text-xs text-slate-400">Student ID<input className="auth-input mt-0.5 font-mono" value={editing.studentNo} onChange={(e) => setEditing({ ...editing, studentNo: e.target.value })} maxLength={30} /></label>
+                <label className="text-xs text-slate-400">Section
+                  <select className="auth-input mt-0.5" value={editing.sectionId} onChange={(e) => setEditing({ ...editing, sectionId: e.target.value })}>
+                    <option value="">No section</option>
+                    {course.sections.filter((x) => x.batch_id === rows.find((r) => r.email === editing.email)?.batch_id).map((x) => <option key={x.id} value={x.id}>Section {x.name}</option>)}
+                  </select>
+                </label>
+                <span className="flex gap-2">
+                  <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
+                  <button className="auth-button mt-0 w-auto px-4" disabled={busy}>Save</button>
+                </span>
+              </form>
+            )}
             <p className="mt-1 text-xs text-slate-500">Your uploaded list of students you expect, not the course&apos;s members (those are in Students). Send them your invite link or teacher ID: they join by themselves when they match, and show here as Joined.</p>
           </div>
         );
       })()}
-      {rows && rows.length === 0 && <p className="mt-3 text-sm text-slate-500">Nobody is waiting to join from your list. Upload a CSV above to add students you expect.</p>}
+      {rows && rows.length === 0 && (
+        <div className="empty-state mt-4">
+          <span className="empty-state-icon" aria-hidden>📋</span>
+          <p className="font-semibold text-slate-200">No expected students yet</p>
+          <p className="mt-1 text-sm text-slate-400">Upload who you expect (name, email, student ID, section). Matching students join by themselves, and you see here who joined and who has not.</p>
+        </div>
+      )}
     </section>
   );
 }

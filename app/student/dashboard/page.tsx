@@ -151,28 +151,52 @@ function ExamDeck({ items, now }: { items: { e: Exam; p: Phase }[]; now: number 
 
 type View = 'exams' | 'past' | 'join';
 
-// one finished exam: handed in / missed, and my grade once the teacher sends it
+// one finished exam: tap it to unfold my grade (a ring with the percentage), or why there is none yet
 function PastRow({ e, p, course = true }: { e: Exam; p: Phase; course?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const status = e.myStatus === 'submitted' ? 'Handed in' : e.myStatus === 'banned' ? 'Removed' : p === 'closed' && !e.startTime ? 'Closed' : 'Missed';
+  const pct = e.grade && e.grade.max > 0 ? Math.round((e.grade.score / e.grade.max) * 100) : null;
+  const hue = pct === null ? 220 : Math.round(Math.min(100, pct) * 1.2); // red → yellow → green
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <span className="min-w-0">
-        {course && <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{e.course.code} · {e.course.name}</span>}
-        <span className="block font-medium text-slate-100">{e.title}</span>
-        <span className="block text-xs text-slate-500">{when(e.startTime)}</span>
-      </span>
-      <span className="flex items-center gap-2">
-        <span className={`badge ${e.myStatus === 'submitted' ? 'badge-ok' : e.myStatus === 'banned' ? 'badge-bad' : ''}`}>
-          {e.myStatus === 'submitted' ? 'Handed in' : e.myStatus === 'banned' ? 'Removed' : p === 'closed' && !e.startTime ? 'Closed' : 'Missed'}
+    <li className="past-row" data-open={open}>
+      <button type="button" className="past-row-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="min-w-0 flex-1 text-left">
+          {course && <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{e.course.code} · {e.course.name}</span>}
+          <span className="block font-medium text-slate-100">{e.title}</span>
+          <span className="block text-xs text-slate-500">{when(e.startTime)}</span>
         </span>
-        {e.grade && (
-          <span className="grade-pill" title="Your final grade">
-            🎓 <b>{e.grade.score}</b><span className="opacity-60"> / {e.grade.max}</span>
-          </span>
-        )}
-        {e.myStatus === 'submitted' && (e.resultOpen
-          ? <Link href={`/student/exams/${e.id}/result`} className="btn px-2.5 py-0.5 text-xs">{e.grade ? 'Details' : 'Result'}</Link>
-          : <span className="text-xs text-slate-500">grade not out yet</span>)}
-      </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {e.grade
+            ? <span className="grade-pill">🎓 <b>{e.grade.score}</b><span className="opacity-60"> / {e.grade.max}</span></span>
+            : <span className={`badge ${e.myStatus === 'submitted' ? 'badge-ok' : e.myStatus === 'banned' ? 'badge-bad' : ''}`}>{status}</span>}
+          <span className="past-row-chevron" aria-hidden>›</span>
+        </span>
+      </button>
+      <div className="fold" data-open={open}><div>
+        <div className="flex flex-wrap items-center gap-5 border-t px-4 py-4" style={{ borderColor: 'var(--line)' }}>
+          {e.grade ? (
+            <>
+              <span className="grade-ring" style={{ '--pct': pct ?? 0, '--gh': hue } as React.CSSProperties} aria-label={`${pct}%`}>
+                <span className="grade-ring-in"><b>{pct}%</b></span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs uppercase tracking-wider text-slate-400">Your grade</span>
+                <span className="block text-3xl font-extrabold tabular-nums text-white">{e.grade.score}<span className="text-lg font-semibold text-slate-500"> / {e.grade.max}</span></span>
+                <span className="mt-1 block text-sm text-slate-400">✓ Handed in · {e.course.code} – {e.course.name}</span>
+              </span>
+              {e.resultOpen && <Link href={`/student/exams/${e.id}/result`} className="auth-button mt-0 w-auto px-5">See answers →</Link>}
+            </>
+          ) : (
+            <p className="flex items-center gap-3 text-sm text-slate-300">
+              <span className="text-2xl" aria-hidden>{e.myStatus === 'submitted' ? '⏳' : e.myStatus === 'banned' ? '⛔' : '📭'}</span>
+              {e.myStatus === 'submitted'
+                ? <span>You handed this in. <b className="text-slate-100">Your teacher has not sent the grade yet</b>: you get a notification when it is out.{e.resultOpen && <> <Link href={`/student/exams/${e.id}/result`} className="text-blue-300 underline">See your result</Link></>}</span>
+                : e.myStatus === 'banned' ? <span>You were removed from this exam. Talk to your teacher if you think this is a mistake.</span>
+                : <span>You did not take this exam, so there is no grade. Talk to your teacher if this is a mistake.</span>}
+            </p>
+          )}
+        </div>
+      </div></div>
     </li>
   );
 }
@@ -225,7 +249,7 @@ function CourseView({ course, upcoming, finished, now, onBack }: {
         </div>
       ))}
       {tab === 'finished' && (finished.length ? (
-        <ul className="divide-y overflow-hidden rounded-xl border text-sm" style={{ background: 'var(--surface)' }}>
+        <ul className="space-y-2 text-sm">
           {finished.map(({ e, p }) => <PastRow key={e.id} e={e} p={p} course={false} />)}
         </ul>
       ) : (
@@ -361,27 +385,47 @@ export default function StudentDashboard() {
       {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
 
       {view === 'join' && (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <section className="rounded-xl border p-5" style={{ background: 'var(--surface)' }}>
-            <h2 className="mb-1 flex items-center gap-2.5 text-lg font-semibold">
-              <span className="practice-btn-icon" aria-hidden><Icon d={ICONS.join} /></span> Join a course or school
-            </h2>
-            <p className="mb-3 text-sm text-slate-400">Find a course by its name or code, a teacher by their Teacher ID, or your school by its code.</p>
-            <div className="seg-tabs mb-4 max-w-none" role="tablist" aria-label="Join" style={{ '--at': ['course', 'teacher', 'school'].indexOf(joinTab) } as React.CSSProperties}>
-              <span className="seg-tabs-pill" aria-hidden />
-              {([['course', 'Course', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z|m20 20-3.5-3.5'], ['teacher', 'Teacher ID', 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z|M9 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z|M14 10h4|M14 14h3'], ['school', 'School', 'M3 21h18|M5 21V10l7-5 7 5v11|M10 21v-5h4v5']] as const).map(([k, label, d]) => (
-                <button key={k} role="tab" aria-selected={joinTab === k} onClick={() => setJoinTab(k)} className="seg-tab">
-                  <Icon d={d.split('|')} /> {label}
-                </button>
-              ))}
+        <div className="space-y-6">
+          <section className="join-hero">
+            <div className="mx-auto max-w-2xl">
+              <div className="text-center">
+                <span className="join-hero-icon" aria-hidden><Icon d={ICONS.join} /></span>
+                <h2 className="mt-3 text-2xl font-bold text-white">Join a course or school</h2>
+                <p className="mt-1 text-sm text-slate-300/80">Got an invite link from your teacher? Just open it. Otherwise, find your course, your teacher or your school here.</p>
+              </div>
+              <div className="seg-tabs mx-auto mt-5" role="tablist" aria-label="Join" style={{ '--at': ['course', 'teacher', 'school'].indexOf(joinTab) } as React.CSSProperties}>
+                <span className="seg-tabs-pill" aria-hidden />
+                {([['course', 'Course', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z|m20 20-3.5-3.5'], ['teacher', 'Teacher ID', 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z|M9 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z|M14 10h4|M14 14h3'], ['school', 'School', 'M3 21h18|M5 21V10l7-5 7 5v11|M10 21v-5h4v5']] as const).map(([k, label, d]) => (
+                  <button key={k} role="tab" aria-selected={joinTab === k} onClick={() => setJoinTab(k)} className="seg-tab">
+                    <Icon d={d.split('|')} /> {label}
+                  </button>
+                ))}
+              </div>
+              <div className="join-hero-body mt-4">
+                {joinTab === 'school'
+                  ? <JoinSchool formOnly onJoined={() => setJoinedTick((t) => t + 1)} />
+                  : <JoinCourse key={joinTab} view="join" findBy={joinTab} onJoined={() => setJoinedTick((t) => t + 1)} />}
+              </div>
             </div>
-            {joinTab === 'school'
-              ? <JoinSchool formOnly onJoined={() => setJoinedTick((t) => t + 1)} />
-              : <JoinCourse key={joinTab} view="join" findBy={joinTab} onJoined={() => setJoinedTick((t) => t + 1)} />}
           </section>
-          <div className="min-w-0">
-            <JoinCourse view="requests" refreshKey={joinedTick} onJoined={() => setJoinedTick((t) => t + 1)} />
+
+          {/* how joining works, in three steps */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            {([
+              ['🔗', 'Invite link', 'Your teacher sends a link. Open it and you join, or ask to join.'],
+              ['🔎', 'Find it', 'Search the course code or name, or type your teacher’s ID (like T-7K3Q9M).'],
+              ['✅', 'Approved', 'If you are on your teacher’s list you join at once; otherwise your teacher accepts you.'],
+            ] as const).map(([icon, title, text], i) => (
+              <div key={title} className="how-tile" style={{ '--i': i } as React.CSSProperties}>
+                <span className="how-tile-step">{i + 1}</span>
+                <span className="text-2xl" aria-hidden>{icon}</span>
+                <b className="mt-2 block text-slate-100">{title}</b>
+                <span className="mt-0.5 block text-xs text-slate-400">{text}</span>
+              </div>
+            ))}
           </div>
+
+          <JoinCourse view="requests" refreshKey={joinedTick} onJoined={() => setJoinedTick((t) => t + 1)} />
         </div>
       )}
 
@@ -449,7 +493,7 @@ export default function StudentDashboard() {
           <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-400">No past exams{tabs.length > 1 ? ' here' : ''} yet. Exams you took appear here, with your grade once your teacher sends it.</p>
         ) : (
             <section>
-              <ul className="divide-y overflow-hidden rounded-xl border text-sm" style={{ background: 'var(--surface)' }}>
+              <ul className="space-y-2 text-sm">
                 {past.map(({ e, p }) => <PastRow key={e.id} e={e} p={p} />)}
               </ul>
             </section>

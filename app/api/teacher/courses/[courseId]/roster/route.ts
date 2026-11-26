@@ -8,6 +8,8 @@
 //        Rows stay on the list after joining ("Joined"). A changed row (name, ID, section) of someone not in the course is updated.
 //        Sections named in the file are created in the batch if they do not exist yet.
 //   DELETE { email }         → take one email off the list (does not remove someone who already joined)
+//   DELETE { batchId, all }  → delete the whole list of a term that has ended
+//   PATCH { email, name?, studentNo?, sectionId? } → edit one row (someone who already joined keeps their place)
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
@@ -246,7 +248,53 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
   try {
     const acc = await courseAccess(conn, user, courseId, 'write');
     if ('error' in acc) return acc.error;
+    // the whole list of a term that has ended (its record is kept in the grades and the term's download)
+    if (body.batchId && body.all === true) {
+      const [b]: any = await conn.execute(`SELECT status FROM course_batches WHERE id = ? AND course_id = ?`, [String(body.batchId), courseId]);
+      if (!b[0]) return bad('Term not found', 404);
+      if (b[0].status !== 'ended') return bad('The list can be deleted once its term has ended', 409);
+      const [r]: any = await conn.execute(`DELETE FROM course_roster WHERE course_id = ? AND batch_id = ?`, [courseId, String(body.batchId)]);
+      return NextResponse.json({ ok: true, deleted: r.affectedRows });
+    }
     await conn.execute(`DELETE FROM course_roster WHERE course_id = ? AND email = ?`, [courseId, normalizeEmail(body.email)]);
+    return NextResponse.json({ ok: true });
+  } finally {
+    await conn.end();
+  }
+}
+
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+  const user = getUserFromRequest(req);
+  if (!user) return bad('Not logged in', 401);
+  if (!isStaff(user)) return bad('Teachers only', 403);
+  const { courseId } = await params;
+  let body: any;
+  try { body = await req.json(); } catch { return bad('Invalid request'); }
+  const email = normalizeEmail(String(body.email ?? ''));
+  const conn = await getConnection();
+  try {
+    const acc = await courseAccess(conn, user, courseId, 'write');
+    if ('error' in acc) return acc.error;
+    const [rows]: any = await conn.execute(`SELECT id, batch_id FROM course_roster WHERE course_id = ? AND email = ?`, [courseId, email]);
+    const row = rows[0];
+    if (!row) return bad('Not on the list', 404);
+    const sets: string[] = []; const args: unknown[] = [];
+    if (typeof body.name === 'string') {
+      const name = body.name.trim().slice(0, 255);
+      if (!name) return bad('Enter a name');
+      sets.push('name = ?'); args.push(name);
+    }
+    if (typeof body.studentNo === 'string') { sets.push('student_no = ?'); args.push(body.studentNo.trim().slice(0, 30) || null); }
+    if (body.sectionId !== undefined) {
+      const sid = body.sectionId ? String(body.sectionId) : null;
+      if (sid) {
+        const [s]: any = await conn.execute(`SELECT id FROM course_sections WHERE id = ? AND batch_id <=> ?`, [sid, row.batch_id]);
+        if (!s[0]) return bad('That section is not in this term');
+      }
+      sets.push('section_id = ?'); args.push(sid);
+    }
+    if (!sets.length) return bad('Nothing to change');
+    await conn.execute(`UPDATE course_roster SET ${sets.join(', ')}, note = NULL WHERE id = ?`, [...args, row.id]);
     return NextResponse.json({ ok: true });
   } finally {
     await conn.end();
