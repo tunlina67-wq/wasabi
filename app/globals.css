@@ -561,3 +561,16 @@ input[type="password"]::-ms-clear { display: none; }
   font-size: .7rem; font-weight: 700; color: #c7d2fe; background: rgb(99 102 241 / .2);
 }
 @media (prefers-reduced-motion: reduce) { .join-hero-icon, .how-tile { animation: none; } .past-row-chevron { transition: none; } }
+
+
+/* ---------- questions from past exams: drag onto the paper ---------- */
+.past-exam-pick { display: flex; width: 100%; align-items: center; gap: .5rem; padding: .6rem .75rem; border-radius: .75rem; border: 1px solid var(--line); background: var(--surface-2); transition: border-color .2s; }
+.past-exam-pick:hover { border-color: rgb(99 102 241 / .55); }
+.past-q { display: flex; align-items: flex-start; gap: .5rem; padding: .55rem .6rem; border-radius: .75rem; border: 1px solid var(--line); background: var(--surface-2); cursor: grab; transition: border-color .2s, transform .15s; }
+.past-q:hover { border-color: rgb(99 102 241 / .5); }
+.past-q:active { cursor: grabbing; transform: scale(.99); }
+.past-q-on { border-color: rgb(99 102 241 / .7); background: rgb(99 102 241 / .1); }
+.past-q-grip { color: var(--muted); line-height: 1.25rem; }
+.drag-chip { cursor: grab; border-radius: 999px; padding: .2rem .6rem; color: #c7d2fe; border: 1px dashed rgb(99 102 241 / .6); background: rgb(99 102 241 / .12); }
+.drop-target { outline: 2px dashed rgb(99 102 241 / .8); outline-offset: 6px; border-radius: 1rem; background: rgb(99 102 241 / .05); }
+.drop-hint { position: sticky; top: .5rem; z-index: 5; margin-bottom: .75rem; padding: .6rem .9rem; border-radius: .75rem; text-align: center; font-weight: 600; color: #fff; background: linear-gradient(135deg, #3b82f6, #8b5cf6); box-shadow: 0 10px 26px -12px rgb(99 102 241 / .9); }

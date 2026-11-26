@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { cheatingList } from '@/utils/cheating';
@@ -87,7 +87,12 @@ export default function ExamEditor() {
   const [eEnd, setEEnd] = useState('');
   const [eDesc, setEDesc] = useState(''); // the message students see on the ready page
   // "Add questions" card: one by one, or import (paste / .txt / .docx); list filter by set
-  const [addTab, setAddTab] = useState<'one' | 'import'>('one');
+  const [addTab, setAddTab] = useState<'one' | 'import' | 'past'>('one');
+  // questions from my past exams: where they go (set / section), and the list lighting up while one is dragged over it
+  const [pastSet, setPastSet] = useState('');
+  const [pastSec, setPastSec] = useState('');
+  const [dropOn, setDropOn] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [setFilter, setSetFilter] = useState('');
   const [fileNote, setFileNote] = useState<string | null>(null);
   // import box
@@ -356,6 +361,19 @@ export default function ExamEditor() {
     if (!res.ok) { setError(data.error ?? 'Could not delete'); return; }
     router.push('/teacher/dashboard');
   }
+  // copy questions of one of my earlier exams to the end of this paper (dragged onto the list, or ticked and added)
+  async function copyQuestions(fromExamId: string, questionIds: string[]) {
+    if (!questionIds.length) return;
+    setError(''); setCopying(true);
+    const r = await fetch(`/api/teacher/exams/${id}/questions/copy`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fromExamId, questionIds, questionSet: pastSet || null, sectionIds: pastSec ? [pastSec] : [] }) });
+    const d = await r.json().catch(() => ({}));
+    setCopying(false);
+    if (!r.ok) { setError(d.error ?? 'Could not copy the questions'); return; }
+    await load();
+    setFileNote(`✓ Added ${d.copied} question${d.copied === 1 ? '' : 's'} from “${d.from}”.${d.needReview ? ` ${d.needReview} still need an answer before publishing.` : ''}`);
+  }
+
   async function importQuestions() {
     setError('');
     setImporting(true);
@@ -597,7 +615,17 @@ export default function ExamEditor() {
       {/* ===================== QUESTIONS: list on the left, add / edit on the right ===================== */}
       {pageTab === 'questions' && (
         <div className={editable ? 'grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(380px,440px)]' : ''}>
-          <section className="min-w-0">
+          <section className={`min-w-0 ${dropOn ? 'drop-target' : ''}`}
+            onDragOver={(e) => { if (editable && e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropOn(true); } }}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropOn(false); }}
+            onDrop={(e) => {
+              setDropOn(false);
+              const raw = e.dataTransfer.getData(DRAG_TYPE);
+              if (!editable || !raw) return;
+              e.preventDefault();
+              try { const d = JSON.parse(raw); copyQuestions(String(d.from), (d.ids ?? []).map(String)); } catch { /* not ours */ }
+            }}>
+            {dropOn && <div className="drop-hint">📥 Drop to add {pastSet ? `to Set ${pastSet}` : 'to this exam'}{pastSec ? ` · Section ${secName(pastSec)} only` : ''}</div>}
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="flex flex-wrap gap-1.5 text-sm">
                 <span className="badge">{[secFilter && `Section ${secName(secFilter)}`, setFilter && `Set ${setFilter}`].filter(Boolean).join(' · ')}{secFilter || setFilter ? ': ' : ''}{shown.length} questions · {shownTotal} points</span>
@@ -633,6 +661,7 @@ export default function ExamEditor() {
               </div>
             </div>
             {!editable && overview && <div className="mb-3">{overview}</div>}
+            {editable && addTab === 'past' && fileNote && <p className="mb-3 rounded-lg border border-green-600/50 bg-green-500/10 px-3 py-2 text-sm text-green-300">{fileNote}</p>}
             {secFilter && (
               <p className="mb-3 rounded-lg border border-blue-500/40 bg-blue-500/5 px-3 py-2 text-sm text-blue-200">
                 Section {secName(secFilter)}&apos;s paper. New questions go to Section {secName(secFilter)} only. <b>Edit</b> on a shared question makes
@@ -644,7 +673,7 @@ export default function ExamEditor() {
               <div className="rounded-xl border border-dashed p-10 text-center text-sm text-slate-400">
                 <p className="text-3xl">📝</p>
                 <p className="mt-2 font-medium text-slate-200">No questions yet</p>
-                <p>Write them one by one, or import a whole Word / text file{editable ? ' with the panel on the right' : ''}.</p>
+                <p>Write them one by one, import a Word / text file, or drag questions in from your past exams{editable ? ' (panel on the right)' : ''}.</p>
               </div>
             ) : (
               <ol className="space-y-2.5">
@@ -730,7 +759,7 @@ export default function ExamEditor() {
                   </span>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2 border-b p-3" role="tablist" aria-label="How to add questions">
+                <div className="grid grid-cols-3 gap-2 border-b p-3" role="tablist" aria-label="How to add questions">
                   <button type="button" role="tab" aria-selected={addTab === 'one'} onClick={() => setAddTab('one')} className={tile(addTab === 'one')}>
                     <span className="text-xl">✍️</span>
                     <span className="block text-sm font-semibold text-slate-100">Write a question</span>
@@ -741,11 +770,19 @@ export default function ExamEditor() {
                     <span className="block text-sm font-semibold text-slate-100">Import a file</span>
                     <span className="block text-xs text-slate-400">Many at once: Word / text</span>
                   </button>
+                  <button type="button" role="tab" aria-selected={addTab === 'past'} onClick={() => setAddTab('past')} className={tile(addTab === 'past')}>
+                    <span className="text-xl">📚</span>
+                    <span className="block text-sm font-semibold text-slate-100">Past exams</span>
+                    <span className="block text-xs text-slate-400">Drag questions in</span>
+                  </button>
                 </div>
               )}
 
               <div className="min-h-0 flex-1 overflow-y-auto">
-                {addTab === 'one' || editingId || splitFrom ? (
+                {addTab === 'past' && !editingId && !splitFrom ? (
+                  <PastQuestions examId={id} labels={labels} secs={secs} toSet={pastSet} setToSet={setPastSet} toSec={pastSec} setToSec={setPastSec}
+                    busy={copying} onCopy={copyQuestions} />
+                ) : addTab === 'one' || editingId || splitFrom ? (
                   <form onSubmit={addQuestion} className="space-y-3.5 p-4">
                     {splitFrom && (
                       <p className="rounded-lg border border-blue-500/40 bg-blue-500/5 p-2.5 text-xs text-blue-200">
@@ -1235,5 +1272,145 @@ Answer: Bangkok, Krung Thep
         </div>
       )}
     </main>
+  );
+}
+
+// ---- questions from my past exams: pick an exam, then drag questions onto the paper (or tick them and add) ----
+const DRAG_TYPE = 'application/x-wasabi-questions';
+type PastExam = { id: string; title: string; status: string; start_time: string | null; course_code: string | null; is_practice: number };
+function PastQuestions({ examId, labels, secs, toSet, setToSet, toSec, setToSec, busy, onCopy }: {
+  examId: string; labels: string[]; secs: { id: string; name: string }[];
+  toSet: string; setToSet: (v: string) => void; toSec: string; setToSec: (v: string) => void;
+  busy: boolean; onCopy: (fromExamId: string, ids: string[]) => void;
+}) {
+  const [exams, setExams] = useState<PastExam[] | null>(null);
+  const [q, setQ] = useState('');
+  const [from, setFrom] = useState<PastExam | null>(null);
+  const [qs, setQs] = useState<Question[] | null>(null);
+  const [sets, setSets] = useState(1);
+  const [onlySet, setOnlySet] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    fetch('/api/teacher/exams', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
+      setExams((Array.isArray(d) ? d : []).filter((x: PastExam) => x.id !== examId && !Number(x.is_practice)));
+    }).catch(() => setExams([]));
+  }, [examId]);
+  const openExam = useCallback(async (x: PastExam) => {
+    setFrom(x); setQs(null); setPicked([]); setOnlySet(''); setErr('');
+    const r = await fetch(`/api/teacher/exams/${x.id}`, { cache: 'no-store' }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (!r?.ok) { setErr(d.error ?? 'Could not open that exam'); setQs([]); return; }
+    setQs(d.questions ?? []); setSets(Number(d.set_count ?? 1));
+  }, []);
+
+  const targets = (labels.length > 1 || secs.length > 1) && (
+    <div className="grid grid-cols-2 gap-2">
+      {labels.length > 1 && (
+        <select className="auth-input mt-0" value={toSet} onChange={(e) => setToSet(e.target.value)} aria-label="Add into which set">
+          <option value="">Into every set</option>
+          {labels.map((l) => <option key={l} value={l}>Into Set {l} only</option>)}
+        </select>
+      )}
+      {secs.length > 1 && (
+        <select className="auth-input mt-0" value={toSec} onChange={(e) => setToSec(e.target.value)} aria-label="Add for which section">
+          <option value="">For every section</option>
+          {secs.map((x) => <option key={x.id} value={x.id}>For Section {x.name} only</option>)}
+        </select>
+      )}
+    </div>
+  );
+
+  // step 1: which exam
+  if (!from) {
+    const shown = (exams ?? []).filter((x) => `${x.title} ${x.course_code ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+      .sort((a, b) => (b.start_time ?? '').localeCompare(a.start_time ?? ''));
+    return (
+      <div className="space-y-3 p-4">
+        <label className="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input placeholder="Search your exams (title or course)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search exams" />
+        </label>
+        {exams === null ? <p className="text-sm text-slate-400">Loading…</p> : shown.length === 0 ? (
+          <p className="text-sm text-slate-400">{exams.length ? 'No exam matches.' : 'No other exams yet.'}</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {shown.map((x) => (
+              <li key={x.id}>
+                <button type="button" onClick={() => openExam(x)} className="past-exam-pick">
+                  <span className="min-w-0 flex-1 text-left">
+                    <b className="block truncate text-sm text-slate-100">{x.title}</b>
+                    <span className="block text-xs text-slate-400">{x.course_code ?? '—'} · {x.start_time ? new Date(x.start_time).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'no date'}{x.status === 'draft' ? ' · draft' : ''}</span>
+                  </span>
+                  <span className="text-blue-300">›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
+  // step 2: its questions — drag them onto the paper, or tick and add
+  const setNames = setLabels(sets);
+  const list = (qs ?? []).filter((x) => !onlySet || !x.question_set || x.question_set === onlySet);
+  const drag = (e: React.DragEvent, ids: string[]) => {
+    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ from: from.id, ids }));
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+  return (
+    <div className="space-y-3 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={() => setFrom(null)} className="text-sm text-slate-400 hover:text-slate-200">← All exams</button>
+        <span className="truncate text-xs text-slate-400">{from.course_code} · {from.title}</span>
+      </div>
+      {targets}
+      <p className="text-xs text-slate-400">Drag a question onto your paper on the left, or tick some and press Add. They are copied: “{from.title}” does not change.</p>
+      {setNames.length > 1 && (
+        <div className="seg" role="group" aria-label="Show set">
+          <button type="button" aria-pressed={!onlySet} onClick={() => setOnlySet('')}>All sets</button>
+          {setNames.map((l) => <button key={l} type="button" aria-pressed={onlySet === l} onClick={() => setOnlySet(l)}>Set {l}</button>)}
+        </div>
+      )}
+      {err && <p className="text-sm text-red-400">{err}</p>}
+      {qs === null ? <p className="text-sm text-slate-400">Loading questions…</p> : list.length === 0 ? <p className="text-sm text-slate-400">No questions here.</p> : (
+        <>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <label className="flex items-center gap-2 text-slate-300">
+              <input type="checkbox" checked={list.every((x) => picked.includes(x.id))} onChange={(e) => setPicked(e.target.checked ? list.map((x) => x.id) : [])} />
+              Tick all ({list.length})
+            </label>
+            {picked.length > 1 && (
+              <span draggable onDragStart={(e) => drag(e, picked)} className="drag-chip" title="Drag all ticked questions at once">⠿ Drag {picked.length} ticked</span>
+            )}
+          </div>
+          <ul className="space-y-1.5">
+            {list.map((x, i) => (
+              <li key={x.id} draggable onDragStart={(e) => drag(e, picked.includes(x.id) && picked.length > 1 ? picked : [x.id])}
+                className={`past-q ${picked.includes(x.id) ? 'past-q-on' : ''}`} title="Drag onto your paper">
+                <span className="past-q-grip" aria-hidden>⠿</span>
+                <input type="checkbox" className="mt-0.5" checked={picked.includes(x.id)} aria-label={`Tick question ${i + 1}`}
+                  onChange={(e) => setPicked(e.target.checked ? [...picked, x.id] : picked.filter((y) => y !== x.id))} />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-sm text-slate-100">{i + 1}. {x.question_text}</span>
+                  <span className="mt-0.5 flex flex-wrap gap-1 text-[11px]">
+                    <span className={`badge ${TYPE_BADGE[x.type]}`}>{TYPE_LABEL[x.type]}</span>
+                    <span className="badge">{Number(x.points)} pt</span>
+                    {x.question_set && <span className="badge">Set {x.question_set}</span>}
+                    {Boolean(x.needs_review) && <span className="badge badge-warn">unfinished</span>}
+                  </span>
+                </span>
+                <button type="button" onClick={() => onCopy(from.id, [x.id])} disabled={busy} className="btn px-2 py-0.5 text-xs" title="Add this one">+</button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => { onCopy(from.id, picked); setPicked([]); }} disabled={busy || picked.length === 0} className="auth-button w-full">
+            {busy ? 'Adding…' : picked.length ? `Add ${picked.length} ticked question${picked.length === 1 ? '' : 's'}` : 'Tick questions to add them'}
+          </button>
+        </>
+      )}
+    </div>
   );
 }
