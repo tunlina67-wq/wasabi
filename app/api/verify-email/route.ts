@@ -7,7 +7,6 @@ import { getConnection } from '@/utils/db';
 import { getTabId, verifyTabToken, challengeCookieName } from '@/utils/auth';
 import { findUserById, setSessionCookie, statusBlock } from '@/utils/session';
 import { checkVerificationCode, VERIFY_MESSAGES } from '@/utils/emailVerification';
-import { claimRoster } from '@/utils/schools';
 import { rememberDevice } from '@/utils/trustedDevice';
 
 const bad = (error: string, status = 400, extra: object = {}) => NextResponse.json({ error, ...extra }, { status });
@@ -32,9 +31,6 @@ export async function POST(request: NextRequest) {
 
     const result = await checkVerificationCode(connection, user.id, code);
     if (result !== 'ok') return bad(VERIFY_MESSAGES[result], result === 'too_many' ? 429 : 400);
-
-    // the email is proven now: join every school whose uploaded list has it (never blocks the login)
-    await claimRoster(connection, user).catch((e) => console.error('verify-email: roster claim failed', e));
 
     if (user.status === 'pending') {
       // the email is verified now, but an admin request is not a login: wait for approval

@@ -32,8 +32,14 @@ export async function GET(req: NextRequest) {
       const [s]: any = await conn.execute(`SELECT student_no FROM users WHERE id = ?`, [user.id]);
       studentNo = s[0]?.student_no ?? null;
     }
+    // teachers: approved by a platform admin? (until then only the verification page opens)
+    let teacherApproved: boolean | null = null;
+    if (user.role === 'teacher') {
+      const [v]: any = await conn.execute(`SELECT status FROM teacher_verifications WHERE user_id = ?`, [user.id]);
+      teacherApproved = v[0]?.status === 'approved';
+    }
     // email: the signed-in person's own (shown read-only on join forms)
-    return NextResponse.json({ id: user.id, role: user.role, name: user.name, email: (user as { email?: string }).email ?? null, studentNo, viewAs, master },
+    return NextResponse.json({ id: user.id, role: user.role, name: user.name, email: (user as { email?: string }).email ?? null, studentNo, teacherApproved, viewAs, master },
       { headers: { 'Cache-Control': 'no-store' } });
   } finally {
     await conn.end();

@@ -1,11 +1,9 @@
 // utils/courseJoin.ts   — NEW file
 // A student asks to join a course (through an invite link, or by searching). One place decides:
-//   • a SCHOOL course only takes active students of that school
 //   • which batch (the link's, else the running one; an ended batch takes nobody) and section (the link's, else the list's)
-//   • approved at once when: the link allows school members (school courses) and they are one, or
-//                            the link / search allows the list and the student matches the course's student list:
-//                            same email AND same name AND (when the list has one) the same student ID (utils/rosterMatch.ts)
-//     otherwise a join request waits for the teacher (or a school admin).
+//   • approved at once when the link / search allows the list and the student matches the course's student list:
+//     same email AND same name AND (when the list has one) the same student ID (utils/rosterMatch.ts);
+//     otherwise a join request waits for the teacher.
 
 export type JoinResult = { ok: true; status: 'joined' | 'pending'; message: string } | { ok: false; error: string; status: number };
 
@@ -20,20 +18,10 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
 }): Promise<JoinResult> {
   if (user.role !== 'student') return { ok: false, error: 'Only student accounts can join a course', status: 403 };
   const [cr]: any = await conn.execute(
-    `SELECT c.id, c.code, c.name, c.org_id, c.teacher_id, o.name AS org_name, o.status AS org_status
-       FROM courses c LEFT JOIN organizations o ON o.id = c.org_id WHERE c.id = ?`, [o.courseId]);
+    `SELECT c.id, c.code, c.name, c.teacher_id FROM courses c WHERE c.id = ?`, [o.courseId]);
   const course = cr[0];
   if (!course) return { ok: false, error: 'Course not found', status: 404 };
 
-  let schoolStudentNo: string | null = null;
-  if (course.org_id) {
-    const [m]: any = await conn.execute(
-      `SELECT student_no FROM org_members WHERE org_id = ? AND user_id = ? AND is_student = 1 AND status = 'active'`, [course.org_id, user.id]);
-    if (!m[0] || course.org_status !== 'active') {
-      return { ok: false, status: 403, error: `This course is only for students of ${course.org_name}. Join the school first (My schools).` };
-    }
-    schoolStudentNo = m[0].student_no ?? null;
-  }
 
   // batch
   let batchId = o.batchId ?? null;
@@ -74,11 +62,11 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
     if (!s[0]) sectionId = null; // a section of another batch does not apply
   }
   if (!sectionId) sectionId = await defaultSection(conn, batchId);
-  const studentNo = (givenNo || (check.match ? row?.student_no : null) || schoolStudentNo || '').slice(0, 30);
+  const studentNo = (givenNo || (check.match ? row?.student_no : null) || '').slice(0, 30);
   if (!studentNo) return { ok: false, error: 'Enter your student ID (you can also save it on your profile)', status: 400 };
 
   // on the list: only a full match (email + name + ID) joins at once; anything else waits for the teacher
-  const auto = (o.autoApprove === 'members' && !!course.org_id) || (o.autoApprove !== 'none' && check.match);
+  const auto = o.autoApprove !== 'none' && check.match;
   // An ID can't belong to two students of the same course in the same term (a class has no shared IDs);
   // in another term or another course the same ID is fine.
   const taken = await studentIdTaken(conn, o.courseId, batchId, studentNo, user.id);
@@ -141,7 +129,7 @@ export async function joinCourse(conn: any, user: { id: string; role: string }, 
   const [[secRow]]: any = sectionId ? await conn.execute(`SELECT name FROM course_sections WHERE id = ?`, [sectionId]) : [[null]];
   await notifyAutoJoined(conn, {
     teacherId: course.teacher_id, courseId: course.id, courseCode: course.code, studentName: givenName, studentNo: studentNo || null,
-    section: secRow?.name ?? null, why: row && check.match ? 'matched your student list' : 'a student of the school (joins at once)',
+    section: secRow?.name ?? null, why: 'matched your student list',
   });
   return { ok: true, status: 'joined', message: `You joined ${course.code} – ${course.name}.` };
 }
@@ -202,21 +190,19 @@ export async function openSections(conn: any, courseIds: string[]): Promise<Map<
   return out;
 }
 
-// A teacher's courses that a student can ask to join right now (a running term; school courses only for that school's
-// students), with the student's state and the sections to choose from.
+// A teacher's courses that a student can ask to join right now (a running term)
+// with the student's state and the sections to choose from.
 export async function teacherCoursesForStudent(conn: any, teacher: { id: string; name: string }, studentId: string) {
   const [courses]: any = await conn.execute(
     `SELECT c.id, c.code, c.name, c.semester, b.name AS batch,
-            (SELECT o.name FROM organizations o WHERE o.id = c.org_id) AS school_name,
+            NULL AS school_name,
             CASE WHEN cs.student_id IS NOT NULL THEN 'member' ELSE r.status END AS state
        FROM courses c
        JOIN course_batches b ON b.course_id = c.id AND b.status = 'active'
        LEFT JOIN course_students cs     ON cs.course_id = c.id AND cs.student_id = ?
        LEFT JOIN course_join_requests r ON r.course_id = c.id AND r.student_id = ?
       WHERE c.teacher_id = ?
-        AND (c.org_id IS NULL OR EXISTS (SELECT 1 FROM org_members om
-              WHERE om.org_id = c.org_id AND om.user_id = ? AND om.is_student = 1 AND om.status = 'active'))
-      ORDER BY c.code`, [studentId, studentId, teacher.id, studentId]);
+      ORDER BY c.code`, [studentId, studentId, teacher.id]);
   const secs = await openSections(conn, courses.map((c: any) => c.id));
   return courses.map((c: any) => ({ ...c, teacher_name: teacher.name, sections: secs.get(c.id) ?? [] }));
 }

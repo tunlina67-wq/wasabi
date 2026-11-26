@@ -79,12 +79,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const request = r[0];
     if (!request) return bad('Request not found or already decided', 404);
 
-    if (action === 'accept' && course.org_id) {
-      const [mem]: any = await conn.execute(
-        `SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND is_student = 1 AND status = 'active'`, [course.org_id, request.student_id]);
-      if (mem.length === 0) return bad('This student is not a student of the school that owns this course', 403);
-    }
-
+    void course;
     // one student ID per student in a course and term (another term / course may reuse it)
     if (action === 'accept' && request.student_no) {
       const other = await studentIdTaken(conn, courseId, request.batch_id ?? null, request.student_no, request.student_id);

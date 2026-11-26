@@ -9,12 +9,11 @@ type Account = {
   schools: { id: string; name: string; roles: string[]; studentNo: string | null }[];
 };
 type Org = { id: string; name: string; internal: boolean };
-type Kind = 'student' | 'teacher' | 'school_admin';
-const EMPTY = { kind: 'student' as Kind, name: '', orgId: '', alsoTeaches: false, schoolTeacher: true, studentNo: '', pro: true };
+type Kind = 'student' | 'teacher';
+const EMPTY = { kind: 'student' as Kind, name: '', studentNo: '', verified: true };
 const KIND_HINT: Record<Kind, string> = {
   student: 'A student account: join courses with an invite link, a course code or a Teacher ID.',
   teacher: 'A teacher account with its own courses and exams.',
-  school_admin: 'Runs the chosen school: members, lists, join requests, courses. Pick the organization.',
 };
 
 export default function TestAccountsPage() {
@@ -34,20 +33,17 @@ export default function TestAccountsPage() {
 
   async function create(e: FormEvent) {
     e.preventDefault();
-    if (f.kind === 'school_admin' && !f.orgId) { setNotice({ ok: false, text: 'Pick the organization this school admin runs' }); return; }
     setBusy(true); setNotice(null);
     const r = await fetch('/api/admin/test-accounts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        role: f.kind === 'student' ? 'student' : 'teacher', name: f.name, orgId: f.orgId || undefined, studentNo: f.studentNo, pro: f.pro,
-        schoolAdmin: f.kind === 'school_admin',
-        schoolTeacher: f.kind === 'school_admin' ? f.alsoTeaches : f.schoolTeacher,
+        role: f.kind, name: f.name, studentNo: f.studentNo, verified: f.verified,
       }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     setNotice(r.ok ? { ok: true, text: `Created ${f.name} (${d.email}).` } : { ok: false, text: d.error ?? 'Not created' });
-    if (r.ok) { setF({ ...EMPTY, kind: f.kind, orgId: f.orgId }); load(); }
+    if (r.ok) { setF({ ...EMPTY, kind: f.kind }); load(); }
   }
 
   async function signInAs(a: Account) {
@@ -98,7 +94,7 @@ export default function TestAccountsPage() {
         </label>
         <p className="text-xs text-slate-400 sm:col-span-2 lg:col-span-4">{KIND_HINT[f.kind]}</p>
         {f.kind !== 'student' && (
-          <label className="flex items-center gap-1.5 text-sm sm:col-span-2"><input type="checkbox" checked={f.pro} onChange={(e) => setF({ ...f, pro: e.target.checked })} /> Verified with a Pro plan for own courses (otherwise verified, Free plan)</label>
+          <label className="flex items-center gap-1.5 text-sm sm:col-span-2"><input type="checkbox" checked={f.verified} onChange={(e) => setF({ ...f, verified: e.target.checked })} /> Already approved (untick to try the verification step as a new teacher)</label>
         )}
         <div className="flex items-end sm:col-span-2 lg:col-span-4">
           <button disabled={busy} className="auth-button w-auto px-6">{busy ? 'Creating…' : 'Create test account'}</button>

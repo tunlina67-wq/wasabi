@@ -79,7 +79,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   try {
     const acc = await courseAccess(conn, user, courseId, 'write');
     if ('error' in acc) return acc.error;
-    const orgId: string | null = acc.course.org_id ?? null;
 
     let batchId: string | null = body.batchId ? String(body.batchId) : null;
     if (!batchId) {
@@ -210,11 +209,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
            FROM course_join_requests j JOIN users u ON u.id = j.student_id
           WHERE j.course_id = ? AND j.student_id = ? AND j.status = 'pending'`, [courseId, acct[0].id]);
       if (!waiting) continue;
-      if (orgId) {
-        const [m]: any = await conn.execute(
-          `SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND is_student = 1 AND status = 'active'`, [orgId, acct[0].id]);
-        if (!m.length) continue;
-      }
       const [[secName]]: any = sectionId ? await conn.execute(`SELECT name FROM course_sections WHERE id = ?`, [sectionId]) : [[null]];
       const chk = checkRoster({ name, student_no: studentNo, section_id: sectionId, section_name: secName?.name ?? null },
         { name: waiting.name, studentNo: waiting.student_no || null, sectionId: waiting.section_id });

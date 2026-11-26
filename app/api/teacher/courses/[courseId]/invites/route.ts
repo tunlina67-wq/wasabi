@@ -32,7 +32,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   try {
     const acc = await courseAccess(conn, user, courseId, 'write');
     if ('error' in acc) return acc.error;
-    if (mode === 'members' && !acc.course.org_id) return bad('"All school students" only works for a school course');
+    if (mode === 'members') return bad('Choose who joins at once: everyone with the link, or only students on your list');
 
     let batchId: string | null = body.batchId ? String(body.batchId) : null;
     const sectionId: string | null = body.sectionId ? String(body.sectionId) : null;

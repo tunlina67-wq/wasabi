@@ -37,8 +37,8 @@ export async function POST(req: NextRequest) {
     if ('error' in ca) return ca.error;
     const c = [ca.course];
 
-    // plan checks: verified / school member, exam limit, allowed exam mode
-    const access = await teachingAccess(conn, user, c[0].org_id ?? null);
+    // an approved teacher (or a platform admin)
+    const access = await teachingAccess(conn, user);
     if (!access.ok) return bad(access.error, access.status);
     if (access.scope === 'personal') {
       const limit = await checkPersonalLimit(conn, user.id, access.plan, 'exam');
@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
   try {
     const [rows] = await conn.execute(
       `SELECT e.id, e.title, e.status, e.mode, e.duration_minutes, e.start_time, e.end_time, e.created_at,
-              c.code AS course_code, c.org_id, e.is_practice,
+              c.code AS course_code, NULL AS org_id, e.is_practice,
               (SELECT GROUP_CONCAT(s.name ORDER BY s.name SEPARATOR ', ') FROM exam_sections xs JOIN course_sections s ON s.id = xs.section_id WHERE xs.exam_id = e.id) AS section_name,
               (SELECT b.name FROM course_batches b WHERE b.id = e.batch_id) AS batch_name
          FROM exams e LEFT JOIN courses c ON c.id = e.course_id

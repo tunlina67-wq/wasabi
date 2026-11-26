@@ -12,7 +12,6 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
-import { planState } from '@/utils/plans';
 import { getUserFromRequest } from '@/utils/auth';
 import { MODE_LABEL, isMode, resolveRules } from '@/utils/examRules';
 import {
@@ -198,15 +197,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const lateEnd = exam.rules.allowLateSubmit && !exam.is_practice ? t.deadline.getTime() + Number(exam.rules.lateSubmitMinutes ?? 30) * 60000 : 0;
     if (now >= t.deadline && !(attempt?.status === 'in_progress' && now.getTime() < lateEnd)) return bad('This exam has ended', 409);
 
-    // a school exam needs the school's plan (or its grace period) to START; a student already inside can always finish
-    if (!exam.is_practice && attempt?.status !== 'in_progress') {
-      const [oc]: any = await conn.execute(
-        `SELECT c.org_id FROM exams e JOIN courses c ON c.id = e.course_id WHERE e.id = ?`, [id]);
-      if (oc[0]?.org_id) {
-        const ps = await planState(conn, 'org', oc[0].org_id);
-        if (ps.state === 'ended' || ps.state === 'none') return bad("Your school's WASABI plan has ended. Please contact your school.", 403);
-      }
-    }
     if (attempt?.status === 'banned')
       return bad(`You have been removed from this exam${attempt.ban_reason ? `: ${attempt.ban_reason}` : ''}`, 403);
     if (attempt?.status === 'submitted') return bad('You have already submitted this exam', 409);

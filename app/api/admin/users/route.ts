@@ -52,8 +52,7 @@ export async function GET(req: NextRequest) {
     const [rows]: any = await conn.execute(
       `SELECT id, name, email, role, status, status_reason, status_changed_at, created_at, sandbox_owner_id IS NOT NULL AS is_test,
               (SELECT v.status FROM teacher_verifications v WHERE v.user_id = users.id) AS verification,
-              (SELECT GROUP_CONCAT(o.name ORDER BY o.name SEPARATOR ', ') FROM org_members m JOIN organizations o ON o.id = m.org_id
-                WHERE m.user_id = users.id AND m.status = 'active') AS schools,
+              NULL AS schools,
               (SELECT COUNT(*) FROM courses c WHERE c.teacher_id = users.id) AS courses,
               email_verified_at IS NOT NULL AS email_verified
          FROM users ${clause}

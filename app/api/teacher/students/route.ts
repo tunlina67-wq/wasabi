@@ -19,13 +19,6 @@ export async function GET(req: NextRequest) {
     if (courseId) {
       const acc = await courseAccess(conn, user, courseId, 'read');
       if ('error' in acc) return acc.error;
-      const c = [acc.course];
-      if (c[0].org_id) {
-        const [rows] = await conn.execute(
-          `SELECT u.id, u.name, u.email, m.student_no FROM org_members m JOIN users u ON u.id = m.user_id
-            WHERE m.org_id = ? AND m.is_student = 1 AND m.status = 'active' ORDER BY u.name`, [c[0].org_id]);
-        return NextResponse.json(rows);
-      }
     }
     const [rows] = await conn.execute(
       "SELECT id, name, email FROM users WHERE role = 'student' ORDER BY name");

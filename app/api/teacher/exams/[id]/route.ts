@@ -186,8 +186,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       // the plan of the course's place (personal or school) decides which modes and camera / mic checks may be used.
       // Practice exams are the student's equipment check and are not limited.
       if (!exam.is_practice) {
-        const [oc]: any = courseId ? await conn.execute('SELECT org_id FROM courses WHERE id = ?', [courseId]) : [[]];
-        const access = await teachingAccess(conn, user.role === 'admin' ? user : { id: exam.teacher_id, role: 'teacher' }, oc[0]?.org_id ?? null);
+        const access = await teachingAccess(conn, user.role === 'admin' ? user : { id: exam.teacher_id, role: 'teacher' });
         if (!access.ok) return bad(access.error, access.status);
         const problem = checkModeAndRules(access.plan, mode, rules);
         if (problem) return bad(problem, 402);

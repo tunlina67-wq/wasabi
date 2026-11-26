@@ -27,8 +27,7 @@ export async function GET(req: NextRequest) {
     // Published and closed exams of every course the student is in. Drafts stay hidden.
     const [exams]: any = await conn.execute(
       `SELECT e.id, e.title, e.description, e.duration_minutes, e.start_time, e.end_time,
-              e.status, e.mode, e.rules, c.code AS course_code, c.name AS course_name, c.id AS course_id, c.org_id,
-              (SELECT o.name FROM organizations o WHERE o.id = c.org_id) AS school_name,
+              e.status, e.mode, e.rules, c.code AS course_code, c.name AS course_name, c.id AS course_id,
               (SELECT a.status FROM exam_attempts a WHERE a.exam_id = e.id AND a.student_id = cs.student_id) AS my_status,
               (SELECT a.id FROM exam_attempts a WHERE a.exam_id = e.id AND a.student_id = cs.student_id) AS my_attempt,
               EXISTS (SELECT 1 FROM notifications g WHERE g.user_id = cs.student_id AND g.exam_id = e.id
@@ -90,8 +89,7 @@ export async function GET(req: NextRequest) {
           endTime: e.end_time,
           status: e.status,
           course: { id: e.course_id, code: e.course_code, name: e.course_name },
-          // personal course, or a school's (the dashboard shows them in separate tabs)
-          space: e.org_id ?? 'personal', school: e.school_name ?? null,
+          space: 'personal', school: null,
           light: mode === 'light',             // a Light test: no waiting room and no code
           myStatus: e.my_status ?? null,       // ready / in_progress / submitted / … (null = not started)
           grade: e.my_attempt ? gradeOf.get(e.my_attempt) ?? null : null,   // sent by the teacher

@@ -1,6 +1,6 @@
 // app/api/public/teachers/[id]/route.ts   — NEW file   (no login needed)
 // A teacher's profile: name, bio, verified badge, and their OWN courses that currently have an open invite link
-// (whole-batch links only). School courses are not shown here: they belong to the school. No email or student data.
+// (whole-batch links only). No email or student data.
 // Who may open it (users.profile_visibility):
 //   public → anyone with the link
 //   link   → only someone arriving from one of this teacher's active course links (?via=<invite code>),
@@ -10,7 +10,6 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { teacherCoursesForStudent } from '@/utils/courseJoin';
 import { normalizeTeacherCode } from '@/utils/teacherCode';
-import { PROTOTYPE } from '@/utils/plans';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -51,13 +50,13 @@ export async function GET(req: NextRequest, { params }: Ctx) {
                   AND (i.batch_id IS NULL OR i.batch_id = b.id)
                 ORDER BY i.created_at DESC LIMIT 1) AS invite
          FROM courses c JOIN course_batches b ON b.course_id = c.id AND b.status IN ('active', 'planned')
-        WHERE c.teacher_id = ? AND c.org_id IS NULL
+        WHERE c.teacher_id = ?
         ORDER BY c.code`, [id]);
-    // a signed-in student also gets the courses they can join here (with sections), including school courses of their school
+    // a signed-in student also gets the courses they can join here (with sections)
     const joinable = viewer?.role === 'student' ? await teacherCoursesForStudent(conn, { id: u[0].id, name: u[0].name }, viewer.id) : null;
     return NextResponse.json({
       // read-only and public-safe: no email, no internal account id, nothing that signs anyone in
-      teacher: { name: u[0].name, bio: u[0].bio, verified: PROTOTYPE || u[0].verification === 'approved', since: u[0].created_at,
+      teacher: { name: u[0].name, bio: u[0].bio, verified: u[0].verification === 'approved', since: u[0].created_at,
                  visibility: u[0].profile_visibility, code: u[0].public_code ?? null },
       courses: courses.filter((c: any) => c.invite),
       joinable,

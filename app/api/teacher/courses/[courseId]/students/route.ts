@@ -7,10 +7,6 @@ import { notify } from '@/utils/notify';
 const bad = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
 type Ctx = { params: Promise<{ courseId: string }> };
 
-const courseOrg = async (conn: any, courseId: string): Promise<string | null> => {
-  const [r]: any = await conn.execute('SELECT org_id FROM courses WHERE id = ?', [courseId]);
-  return r[0]?.org_id ?? null;
-};
 
 function idsFrom(body: any): string[] {
   return Array.isArray(body?.studentIds) ? body.studentIds.map(String).slice(0, 500) : [];
@@ -32,7 +28,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   try {
     const acc = await courseAccess(conn, user, courseId, 'write');
     if ('error' in acc) return acc.error;
-    const orgId = await courseOrg(conn, courseId);
     // they go into the chosen section (of the running batch), or just the running batch
     const [ab]: any = await conn.execute(`SELECT id FROM course_batches WHERE course_id = ? AND status = 'active' LIMIT 1`, [courseId]);
     const batchId: string | null = ab[0]?.id ?? null;
@@ -46,13 +41,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     }
     let added = 0;
     for (const sid of ids) {
-      // a school course only takes active students of that school
-      const [r]: any = orgId
-        ? await conn.execute(
-            `INSERT IGNORE INTO course_students (course_id, student_id, batch_id, section_id)
-             SELECT ?, m.user_id, ?, ? FROM org_members m
-              WHERE m.org_id = ? AND m.user_id = ? AND m.is_student = 1 AND m.status = 'active'`, [courseId, batchId, sectionId, orgId, sid])
-        : await conn.execute(
+      const [r]: any = await conn.execute(
             `INSERT IGNORE INTO course_students (course_id, student_id, batch_id, section_id)
              SELECT ?, id, ?, ? FROM users WHERE id = ? AND role = 'student'`, [courseId, batchId, sectionId, sid]);
       added += r.affectedRows;
@@ -128,7 +117,6 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       if (!sec[0]) return bad('That section is not in the other course’s running term');
       sectionId = sec[0].id;
     }
-    const toOrg = await courseOrg(conn, toCourseId);
     let moved = 0;
     const skipped: string[] = [];
     for (const sid of ids) {
@@ -137,10 +125,6 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
                 (SELECT r.given_name FROM course_join_requests r WHERE r.course_id = ? AND r.student_id = u.id) AS given_name
            FROM course_students cs JOIN users u ON u.id = cs.student_id WHERE cs.course_id = ? AND cs.student_id = ?`, [courseId, courseId, courseId, sid]);
       if (!st) continue; // not in this course
-      if (toOrg) {
-        const [m]: any = await conn.execute(`SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND is_student = 1 AND status = 'active'`, [toOrg, sid]);
-        if (!m.length) { skipped.push(`${st.name}: not a student of that school`); continue; }
-      }
       await conn.beginTransaction();
       try {
         await conn.execute(`DELETE FROM course_students WHERE course_id = ? AND student_id = ?`, [courseId, sid]);

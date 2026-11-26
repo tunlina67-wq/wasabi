@@ -175,13 +175,10 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       case 'section_teacher': {
         const s = await sectionOf(body.sectionId);
         if (!s) return bad('Section not found', 404);
-        const orgId = acc.course.org_id;
-        if (!orgId) return bad('Only school courses can have a teacher per section');
         const tid = body.teacherId ? String(body.teacherId) : null;
         if (tid && tid !== acc.course.teacher_id) {
-          const [t]: any = await conn.execute(
-            `SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND is_teacher = 1 AND status = 'active'`, [orgId, tid]);
-          if (!t.length) return bad('Choose an active teacher of this school');
+          const [t]: any = await conn.execute(`SELECT 1 FROM users WHERE id = ? AND role = 'teacher' AND status = 'active'`, [tid]);
+          if (!t.length) return bad('Choose an active teacher');
         }
         const value = tid && tid !== acc.course.teacher_id ? tid : null; // the course's own teacher = no extra teacher
         await conn.execute(`UPDATE course_sections SET teacher_id = ? WHERE id = ?`, [value, s.id]);

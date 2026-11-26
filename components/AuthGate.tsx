@@ -31,6 +31,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [viewAs, setViewAs] = useState<{ adminName: string } | null>(null);
   const [master, setMaster] = useState(false);
   const [needsId, setNeedsId] = useState(false);
+  const [needsApproval, setNeedsApproval] = useState(false); // a teacher not approved by an admin yet
 
   useEffect(() => {
     if (!guarded || role) return;
@@ -45,6 +46,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setMaster(!!me.master);
         // a student must have a student ID (not checked in an admin's "View as" test session)
         setNeedsId(me.role === "student" && !me.studentNo && !me.viewAs);
+        // a teacher works only once a platform admin has approved them (their CV): until then, the verification page
+        setNeedsApproval(me.role === "teacher" && me.teacherApproved === false);
         setRole(me.role);
       })
       .catch(() => { if (!cancelled) window.location.replace(loginUrl()); });
@@ -56,6 +59,20 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (toProfile) router.replace("/profile?need=studentNo");
   }, [toProfile, router]);
+  const toVerify = guarded && needsApproval && !path.startsWith("/teacher/account") && !path.startsWith("/profile");
+  useEffect(() => {
+    if (toVerify) router.replace("/teacher/account");
+  }, [toVerify, router]);
+  // approved while the verification page is open: it reloads, and the dashboard opens
+  useEffect(() => {
+    if (!needsApproval || !path.startsWith("/teacher/account")) return;
+    const t = setInterval(async () => {
+      const r = await fetch("/api/me", { cache: "no-store" }).catch(() => null);
+      const me = r?.ok ? await r.json().catch(() => null) : null;
+      if (me?.teacherApproved) window.location.assign("/teacher/dashboard");
+    }, 20000);
+    return () => clearInterval(t);
+  }, [needsApproval, path]);
 
   // a request was refused: if this tab is now signed in as someone else, reload so the page shows the real account
   useEffect(() => {
@@ -83,7 +100,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, [wrongRole, role, router]);
 
   if (!guarded) return <>{children}</>;
-  if (!role || wrongRole || toProfile) {
+  if (!role || wrongRole || toProfile || toVerify) {
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-sm text-slate-400">
         <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-slate-600 border-t-blue-500" />

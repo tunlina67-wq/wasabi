@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
       await sendExamReminders(conn, user.id).catch(() => {}); // 24 h and 1 h before (web + email, once each)
       const [rows]: any = await conn.execute(
         `SELECT e.id, e.title, e.start_time, e.end_time, e.duration_minutes, e.mode, c.code,
-                (SELECT o.name FROM organizations o WHERE o.id = c.org_id) AS school,
+                NULL AS school,
                 (SELECT a.status FROM exam_attempts a WHERE a.exam_id = e.id AND a.student_id = cs.student_id) AS my_status
            FROM course_students cs JOIN exams e ON e.course_id = cs.course_id JOIN courses c ON c.id = e.course_id
           WHERE cs.student_id = ? AND e.status = 'published' AND e.is_practice = 0 AND e.start_time IS NOT NULL

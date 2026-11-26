@@ -26,15 +26,15 @@ export async function GET(req: NextRequest) {
     const args = q ? [like, like, like, like, like] : [];
 
     const [[{ total }]]: any = await conn.execute(
-      `SELECT COUNT(*) AS total FROM courses c JOIN users u ON u.id = c.teacher_id LEFT JOIN organizations o ON o.id = c.org_id ${where}`, args);
+      `SELECT COUNT(*) AS total FROM courses c JOIN users u ON u.id = c.teacher_id ${where}`, args);
     const [courses]: any = await conn.execute(
-      `SELECT c.id, c.code, c.name, c.semester, c.created_at, c.teacher_id, u.name AS teacher_name, u.email AS teacher_email, o.name AS school_name,
+      `SELECT c.id, c.code, c.name, c.semester, c.created_at, c.teacher_id, u.name AS teacher_name, u.email AS teacher_email, NULL AS school_name,
               (SELECT COUNT(*) FROM exams e WHERE e.course_id = c.id) AS exam_count,
               (SELECT b.name FROM course_batches b WHERE b.course_id = c.id AND b.status = 'active' LIMIT 1) AS active_batch,
               (SELECT COUNT(*) FROM course_batches b WHERE b.course_id = c.id) AS batches,
               (SELECT COUNT(*) FROM course_students cs WHERE cs.course_id = c.id) AS students,
               (SELECT COUNT(*) FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE e.course_id = c.id) AS attempts
-         FROM courses c JOIN users u ON u.id = c.teacher_id LEFT JOIN organizations o ON o.id = c.org_id
+         FROM courses c JOIN users u ON u.id = c.teacher_id
          ${where} ORDER BY c.created_at DESC LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`, args);
     return NextResponse.json({
       total: Number(total), page, pageSize: PAGE,

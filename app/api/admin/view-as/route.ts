@@ -1,6 +1,6 @@
 // app/api/admin/view-as/route.ts   — NEW file   (platform admins only)
-// POST { view: 'teacher' | 'school_admin' | 'student' } → THIS browser tab switches into the admin's own test account
-// (inside the internal school "WASABI Company"), so every page can be tried exactly as that kind of user.
+// POST { view: 'teacher' | 'student' } → THIS browser tab switches into the admin's own test account,
+// so every page can be tried exactly as that kind of user.
 // Other tabs keep the admin session. "Back to admin" is POST /api/view-as/return. Every switch is in the audit log.
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
@@ -10,7 +10,7 @@ import { setSessionCookie } from '@/utils/session';
 import { isMasterKey, landingFor, prepareView, type View } from '@/utils/sandbox';
 import { audit } from '@/utils/audit';
 
-const VIEWS: View[] = ['teacher', 'school_admin', 'student'];
+const VIEWS: View[] = ['teacher', 'student'];
 
 export async function POST(req: NextRequest) {
   const session = getUserFromRequest(req);
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid request' }, { status: 400 }); }
   const view = body.view as View;
   const userId = typeof body.userId === 'string' ? body.userId : null;
-  if (!userId && !VIEWS.includes(view)) return NextResponse.json({ error: 'Choose teacher, school admin or student' }, { status: 400 });
+  if (!userId && !VIEWS.includes(view)) return NextResponse.json({ error: 'Choose teacher or student' }, { status: 400 });
 
   const conn = await getConnection();
   try {

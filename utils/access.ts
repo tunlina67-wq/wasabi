@@ -1,13 +1,9 @@
 // utils/access.ts   — NEW file
 // ONE rule for "may this person manage this course / exam":
 //   • its own teacher                          → yes
-//   • the teacher of one of its sections        → yes (a school course can have another teacher per section)
-//   • a school admin of the course's school     → yes, for that school's courses only (never anyone's individual courses)
+//   • the teacher of one of its sections        → yes (a course can have another teacher for a section)
 //   • a platform admin                          → yes, everything
-// Writing is refused for the teacher of a SCHOOL course while the school's plan is not active (read-only then);
-// school admins and platform admins can still manage (tidy up, delete, move courses).
 import { NextResponse } from 'next/server';
-import { activeSubscription } from '@/utils/plans';
 
 type User = { id: string; role: string };
 export type Level = 'owner' | 'section_teacher' | 'school_admin' | 'platform_admin';
@@ -22,64 +18,44 @@ export const isStaff = (u: User) => u.role === 'teacher' || u.role === 'admin';
 export function manageScope(user: User, col = 'teacher_id', courseCol = 'course_id'): { sql: string; args: string[] } {
   if (user.role === 'admin') return { sql: '1 = 1', args: [] };
   return {
-    sql: `(${col} = ? OR ${courseCol} IN (SELECT sc.id FROM courses sc JOIN org_members sm ON sm.org_id = sc.org_id
-            WHERE sm.user_id = ? AND sm.is_admin = 1 AND sm.status = 'active') OR ${courseCol} IN ${SECTION_TEACHER_COURSES}
+    sql: `(${col} = ? OR ${courseCol} IN ${SECTION_TEACHER_COURSES}
             OR ${courseCol} IN (SELECT oc.id FROM courses oc WHERE oc.teacher_id = ?))`,
-    args: [user.id, user.id, user.id, user.id],
+    args: [user.id, user.id, user.id],
   };
 }
 
-async function levelFor(conn: any, user: User, teacherId: string, orgId: string | null, courseId?: string | null): Promise<Level | null> {
+async function levelFor(conn: any, user: User, teacherId: string, courseId?: string | null): Promise<Level | null> {
   if (user.role === 'admin') return 'platform_admin';
   if (teacherId === user.id) return 'owner';
-  if (orgId) {
-    const [r]: any = await conn.execute(
-      `SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND is_admin = 1 AND status = 'active'`, [orgId, user.id]);
-    if (r.length) return 'school_admin';
-    // teaches one of its sections (and is still an active teacher of the school)
-    if (courseId) {
-      const [t]: any = await conn.execute(
-        `SELECT 1 FROM course_sections s JOIN course_batches b ON b.id = s.batch_id
-           JOIN org_members m ON m.org_id = ? AND m.user_id = s.teacher_id AND m.is_teacher = 1 AND m.status = 'active'
-          WHERE b.course_id = ? AND s.teacher_id = ? LIMIT 1`, [orgId, courseId, user.id]);
-      if (t.length) return 'section_teacher';
-    }
+  // teaches one of its sections
+  if (courseId) {
+    const [t]: any = await conn.execute(
+      `SELECT 1 FROM course_sections s JOIN course_batches b ON b.id = s.batch_id
+        WHERE b.course_id = ? AND s.teacher_id = ? LIMIT 1`, [courseId, user.id]);
+    if (t.length) return 'section_teacher';
   }
   return null;
-}
-
-// null = may write; otherwise the reason
-async function writeBlock(conn: any, level: Level, orgId: string | null): Promise<string | null> {
-  if ((level !== 'owner' && level !== 'section_teacher') || !orgId) return null;
-  const sub = await activeSubscription(conn, 'org', orgId);
-  return sub ? null : "The school's plan has ended: school courses are read-only until it is renewed.";
 }
 
 export async function courseAccess(conn: any, user: User, courseId: string, want: 'read' | 'write' = 'read') {
   const [rows]: any = await conn.execute(`SELECT * FROM courses WHERE id = ?`, [courseId]);
   const course = rows[0];
   if (!course) return { error: NextResponse.json({ error: 'Course not found' }, { status: 404 }) };
-  const level = await levelFor(conn, user, course.teacher_id, course.org_id ?? null, course.id);
+  void want;
+  const level = await levelFor(conn, user, course.teacher_id, course.id);
   if (!level) return { error: NextResponse.json({ error: 'Course not found' }, { status: 404 }) };
-  if (want === 'write') {
-    const block = await writeBlock(conn, level, course.org_id ?? null);
-    if (block) return { error: NextResponse.json({ error: block }, { status: 402 }) };
-  }
   return { course, level };
 }
 
 export async function examAccess(conn: any, user: User, examId: string, want: 'read' | 'write' = 'read') {
   const [rows]: any = await conn.execute(
-    `SELECT e.*, c.org_id, c.teacher_id AS course_teacher_id FROM exams e LEFT JOIN courses c ON c.id = e.course_id WHERE e.id = ?`, [examId]);
+    `SELECT e.*, c.teacher_id AS course_teacher_id FROM exams e LEFT JOIN courses c ON c.id = e.course_id WHERE e.id = ?`, [examId]);
   const exam = rows[0];
   if (!exam) return { error: NextResponse.json({ error: 'Exam not found' }, { status: 404 }) };
   const level = exam.course_teacher_id && exam.course_teacher_id === user.id && user.role !== 'admin' ? 'owner'
-    : await levelFor(conn, user, exam.teacher_id, exam.org_id ?? null, exam.course_id ?? null);
+    : await levelFor(conn, user, exam.teacher_id, exam.course_id ?? null);
+  void want;
   if (!level) return { error: NextResponse.json({ error: 'Exam not found' }, { status: 404 }) };
-  if (want === 'write') {
-    const block = await writeBlock(conn, level, exam.org_id ?? null);
-    if (block) return { error: NextResponse.json({ error: block }, { status: 402 }) };
-  }
   return { exam, level };
 }
 

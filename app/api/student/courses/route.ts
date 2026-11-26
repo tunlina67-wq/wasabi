@@ -10,9 +10,8 @@ import { joinCourse, openSections } from '@/utils/courseJoin';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
-// a school course is only visible to active students of that school (personal courses: everyone)
-const VISIBLE = `(c.org_id IS NULL OR EXISTS (SELECT 1 FROM org_members om
-                   WHERE om.org_id = c.org_id AND om.user_id = ? AND om.is_student = 1 AND om.status = 'active'))`;
+// every course can be found (there are no school-only courses)
+const VISIBLE = `(? IS NOT NULL)`;
 
 // for each course: am I a member, did I ask, was I rejected?
 const STATE = `CASE WHEN cs.student_id IS NOT NULL THEN 'member' ELSE r.status END AS state`;
@@ -26,11 +25,11 @@ export async function GET(req: NextRequest) {
   const conn = await getConnection();
   try {
     const select = `
-      SELECT c.id, c.code, c.name, c.semester, c.org_id, t.name AS teacher_name, ${STATE}, r.status AS request_status,
+      SELECT c.id, c.code, c.name, c.semester, NULL AS org_id, t.name AS teacher_name, ${STATE}, r.status AS request_status,
              (SELECT b.name FROM course_batches b WHERE b.id = cs.batch_id) AS term,
              (SELECT s.name FROM course_sections s WHERE s.id = cs.section_id) AS section,
              r.created_at AS requested_at, r.decided_at, (SELECT s.name FROM course_sections s WHERE s.id = r.section_id) AS request_section,
-             (SELECT o.name FROM organizations o WHERE o.id = c.org_id) AS school_name
+             NULL AS school_name
         FROM courses c
         JOIN users t ON t.id = c.teacher_id
         LEFT JOIN course_students cs       ON cs.course_id = c.id AND cs.student_id = ?
@@ -73,7 +72,7 @@ export async function POST(req: NextRequest) {
   const conn = await getConnection();
   try {
     const [c]: any = await conn.execute(`SELECT c.id FROM courses c WHERE c.id = ? AND ${VISIBLE}`, [courseId, user.id]);
-    if (c.length === 0) return bad('Course not found', 404); // also when it belongs to a school you are not a student of
+    if (c.length === 0) return bad('Course not found', 404);
     // found by searching: approved at once only if the teacher's student list has this email; otherwise the teacher decides
     // more than one section in the running term: the student must say which one
     const secs = (await openSections(conn, [courseId])).get(courseId) ?? [];

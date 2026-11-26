@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   try {
     const scope = manageScope(user, 'c.teacher_id', 'c.id');
     const [rows]: any = await conn.execute(
-      `SELECT c.id AS course_id, c.code, c.name AS course_name, c.org_id, (SELECT o.name FROM organizations o WHERE o.id = c.org_id) AS school,
+      `SELECT c.id AS course_id, c.code, c.name AS course_name, NULL AS org_id, NULL AS school,
               b.name AS term, b.status AS term_status, s.name AS section,
               u.id AS student_id, u.name, u.email,
               (SELECT r.student_no FROM course_join_requests r WHERE r.course_id = c.id AND r.student_id = u.id) AS student_no,

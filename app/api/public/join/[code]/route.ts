@@ -1,5 +1,5 @@
 // app/api/public/join/[code]/route.ts   — NEW file   (GET works without logging in)
-//   GET  → what the invite link is for: course, teacher, school, batch / section, and (if logged in) whether I am already in
+//   GET  → what the invite link is for: course, teacher, batch / section, and (if logged in) whether I am already in
 //   POST { studentNo? } → a logged-in student joins through the link (rules: utils/courseJoin.ts)
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
@@ -14,12 +14,11 @@ async function loadInvite(conn: any, code: string) {
   if (!/^[a-z0-9]{6,16}$/.test(code)) return null;
   const [rows]: any = await conn.execute(
     `SELECT i.id, i.course_id, i.batch_id, i.section_id, i.auto_approve, i.active, i.expires_at > NOW() OR i.expires_at IS NULL AS live,
-            c.code, c.name, c.description, c.org_id, c.teacher_id, u.name AS teacher_name, o.name AS school_name, o.status AS school_status,
+            c.code, c.name, c.description, c.teacher_id, u.name AS teacher_name,
             b.id AS term_id, b.name AS batch_name, b.status AS batch_status, s.name AS section_name
        FROM course_invites i
        JOIN courses c ON c.id = i.course_id
        JOIN users u ON u.id = c.teacher_id
-       LEFT JOIN organizations o ON o.id = c.org_id
        LEFT JOIN course_batches b ON b.course_id = c.id AND (b.id = i.batch_id OR (i.batch_id IS NULL AND b.status = 'active'))
        LEFT JOIN course_sections s ON s.id = i.section_id
       WHERE i.code = ?`, [code]);
@@ -32,16 +31,15 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   try {
     const inv = await loadInvite(conn, code);
     if (!inv) return bad('This invite link does not exist', 404);
-    const open = !!Number(inv.active) && !!Number(inv.live) && inv.batch_status && inv.batch_status !== 'ended'
-      && (!inv.org_id || inv.school_status === 'active');
+    const open = !!Number(inv.active) && !!Number(inv.live) && inv.batch_status && inv.batch_status !== 'ended';
 
     // only what a stranger may see: no emails, no student lists
     const out: any = {
       open,
       course: { code: inv.code, name: inv.name, description: inv.description },
       // the profile link uses the teacher ID, never the internal account id
-      teacher: { name: inv.teacher_name, profile: !inv.org_id, code: !inv.org_id ? await teacherCode(conn, inv.teacher_id) : null, via: code },
-      school: inv.org_id ? inv.school_name : null,
+      teacher: { name: inv.teacher_name, profile: true, code: await teacherCode(conn, inv.teacher_id), via: code },
+      school: null,
       batch: inv.batch_name, section: inv.section_name,
       approval: inv.auto_approve,
       me: null,

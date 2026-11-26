@@ -32,8 +32,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         WHERE b.course_id = ? AND b.status = 'ended' AND b.record_downloaded_at IS NOT NULL AND b.record_downloaded_at < ?`,
       [courseId, new Date(Date.now() - 24 * 3600_000)]).catch(() => {});
     const [[meta]]: any = await conn.execute(
-      `SELECT u.name AS teacher_name, (SELECT o.name FROM organizations o WHERE o.id = ?) AS org_name
-         FROM users u WHERE u.id = ?`, [c.org_id, c.teacher_id]);
+      `SELECT u.name AS teacher_name FROM users u WHERE u.id = ?`, [c.teacher_id]);
     const [batches]: any = await conn.execute(
       `SELECT b.id, b.name, b.starts_on, b.ends_on, b.status, b.created_at, b.record_downloaded_at,
               (SELECT COUNT(*) FROM course_roster r WHERE r.batch_id = b.id) AS listed,
@@ -60,11 +59,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
               (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id = e.id) AS attempts,
               (SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS questions
          FROM exams e WHERE e.course_id = ? ORDER BY e.start_time IS NULL, e.start_time DESC, e.created_at DESC`, [courseId]);
-    // the exam types this course's plan allows (its school's plan, or its teacher's own plan)
-    const plan = await teachingAccess(conn, { id: c.teacher_id, role: 'teacher' }, c.org_id ?? null);
-    const [schoolTeachers]: any = c.org_id ? await conn.execute(
-      `SELECT u.id, u.name FROM org_members m JOIN users u ON u.id = m.user_id
-        WHERE m.org_id = ? AND m.is_teacher = 1 AND m.status = 'active' ORDER BY u.name`, [c.org_id]) : [[]];
+    // may the course's teacher add exams (approved by an admin)? Every exam type is allowed then.
+    const plan = await teachingAccess(conn, { id: c.teacher_id, role: 'teacher' });
+    const schoolTeachers: { id: string; name: string }[] = [];
     const [[pend]]: any = await conn.execute(
       `SELECT COUNT(*) AS n FROM course_join_requests WHERE course_id = ? AND status = 'pending'`, [courseId]);
     const [[roster]]: any = await conn.execute(
@@ -72,7 +69,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
     return NextResponse.json({
       id: c.id, code: c.code, name: c.name, semester: c.semester, description: c.description,
-      orgId: c.org_id, orgName: meta?.org_name ?? null, teacherId: c.teacher_id, teacherName: meta?.teacher_name ?? '',
+      orgId: null, orgName: null, teacherId: c.teacher_id, teacherName: meta?.teacher_name ?? '',
       access: acc.level,
       batches: batches.map((b: any) => ({ ...b, students: Number(b.students), exams: Number(b.exams) })),
       sections: sections.map((s: any) => ({ ...s, students: Number(s.students) })),

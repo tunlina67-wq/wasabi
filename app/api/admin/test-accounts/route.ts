@@ -1,6 +1,6 @@
 // app/api/admin/test-accounts/route.ts   — NEW file   (ONLY the master-key admin account)
-//   GET                → my test accounts (with their schools and roles) and the organizations they can be put into
-//   POST { role, name, orgId?, schoolAdmin?, schoolTeacher?, studentNo?, verified?, pro? } → a new test account
+//   GET                → my test accounts
+//   POST { role, name, studentNo?, verified? } → a new test account (a teacher is approved unless verified: false)
 //   DELETE { id }      → delete one of my test accounts (a teacher who still owns courses: delete those first)
 // "Sign in as" one of them: POST /api/admin/view-as { userId }.
 import { NextRequest, NextResponse } from 'next/server';
@@ -30,26 +30,9 @@ export async function GET(req: NextRequest) {
               (SELECT COUNT(*) FROM courses c WHERE c.teacher_id = u.id) AS courses,
               (SELECT COUNT(*) FROM course_students cs WHERE cs.student_id = u.id) AS enrolled
          FROM users u WHERE u.sandbox_owner_id = ? ORDER BY u.role, u.created_at`, [m.admin.id]);
-    const ids = accounts.map((a: any) => a.id);
-    let memberships: any[] = [];
-    if (ids.length) {
-      const [rows]: any = await conn.execute(
-        `SELECT m.user_id, o.id AS org_id, o.name, m.is_admin, m.is_teacher, m.is_student, m.student_no
-           FROM org_members m JOIN organizations o ON o.id = m.org_id
-          WHERE m.status = 'active' AND m.user_id IN (${ids.map(() => '?').join(',')})`, ids);
-      memberships = rows;
-    }
-    const [orgs]: any = await conn.execute(
-      `SELECT id, name, is_internal FROM organizations WHERE status = 'active' ORDER BY is_internal DESC, name`);
     return NextResponse.json({
-      accounts: accounts.map((a: any) => ({
-        ...a, courses: Number(a.courses), enrolled: Number(a.enrolled),
-        schools: memberships.filter((x) => x.user_id === a.id).map((x) => ({
-          id: x.org_id, name: x.name, studentNo: x.student_no,
-          roles: [x.is_admin && 'school admin', x.is_teacher && 'teacher', x.is_student && 'student'].filter(Boolean),
-        })),
-      })),
-      orgs: orgs.map((o: any) => ({ id: o.id, name: o.name, internal: !!Number(o.is_internal) })),
+      accounts: accounts.map((a: any) => ({ ...a, courses: Number(a.courses), enrolled: Number(a.enrolled), schools: [] })),
+      orgs: [],
     }, { headers: { 'Cache-Control': 'no-store' } });
   } finally {
     await conn.end();
@@ -63,25 +46,19 @@ export async function POST(req: NextRequest) {
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
   if (!role) return bad('Choose student or teacher');
   if (name.length < 2) return bad('Give the test account a name, e.g. "Student Aye"');
-  const orgId = body.orgId ? String(body.orgId) : null;
-  if (role === 'teacher' && orgId && !body.schoolAdmin && !body.schoolTeacher) return bad('Choose school admin and/or teacher for the school');
 
   const conn = await getConnection();
   try {
     const m = await master(req, conn);
     if ('error' in m) return m.error;
-    if (orgId) {
-      const [o]: any = await conn.execute(`SELECT id FROM organizations WHERE id = ? AND status = 'active'`, [orgId]);
-      if (!o[0]) return bad('That organization is not active');
-    }
     await conn.beginTransaction();
     try {
       const made = await createTestAccount(conn, m.admin, {
-        role, name, orgId, schoolAdmin: !!body.schoolAdmin, schoolTeacher: !!body.schoolTeacher,
+        role, name,
         studentNo: typeof body.studentNo === 'string' ? body.studentNo.trim().slice(0, 30) : null,
-        verified: body.verified !== false, pro: !!body.pro,
+        verified: body.verified !== false,
       });
-      await audit(conn, { id: m.admin.id, role: 'admin' }, 'test_account_created', { type: 'user', id: made.id }, { role, name, orgId });
+      await audit(conn, { id: m.admin.id, role: 'admin' }, 'test_account_created', { type: 'user', id: made.id }, { role, name });
       await conn.commit();
       return NextResponse.json({ ok: true, ...made }, { status: 201 });
     } catch (e) {
