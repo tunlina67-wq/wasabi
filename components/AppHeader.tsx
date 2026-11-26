@@ -3,6 +3,7 @@
 // The top bar on every logged-in page (not on the exam-taking screen): brand, the links for this role, who is logged in, log out.
 // Platform admins also get "View as" (teacher / school admin / student, using their own test accounts in WASABI Company);
 // while a tab is in a test view, a banner shows it with "Back to admin".
+import ThemePicker from '@/components/ThemePicker';
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -72,8 +73,8 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
   }
 
   return (
-    <div className="sticky top-0 z-40 shadow-lg shadow-black/30">
-      <header className="border-b backdrop-blur" style={{ background: 'rgb(7 11 20 / 0.78)' }}>
+    <div className="sticky top-0 z-40 shadow-lg shadow-black/10">
+      <header className="border-b backdrop-blur" style={{ background: 'var(--header-bg)' }}>
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
           <Link href={home} className="flex items-center gap-2 font-extrabold tracking-tight">
             <span className="grid h-7 w-7 place-items-center rounded-lg text-sm text-white" style={{ background: 'linear-gradient(135deg,#3b82f6,#0ea5e9)' }}>W</span>
@@ -128,6 +129,7 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
                 </div>
               )}
             </div>
+            <ThemePicker />
             <Link href="/profile" aria-current={path.startsWith('/profile') ? 'page' : undefined} aria-label="My profile" title="My profile"
               className={`btn px-2.5 ${path.startsWith('/profile') ? 'border-blue-500/60' : ''}`}>
               👤
