@@ -28,6 +28,10 @@ export async function GET(req: NextRequest) {
     const conds = ['a.submitted_at IS NOT NULL', 's.sandbox_owner_id IS NULL'];
     const args: any[] = [];
     if (examId) { conds.push('a.exam_id = ?'); args.push(examId); }
+    const teacherId = sp.get('teacherId'), courseId = sp.get('courseId'), sectionId = sp.get('sectionId');
+    if (teacherId) { conds.push('COALESCE(c.teacher_id, e.teacher_id) = ?'); args.push(teacherId); }
+    if (courseId) { conds.push('e.course_id = ?'); args.push(courseId); }
+    if (sectionId) { conds.push('EXISTS (SELECT 1 FROM course_students cs WHERE cs.student_id = a.student_id AND cs.course_id = e.course_id AND cs.section_id = ?)'); args.push(sectionId); }
     // handed in between ?from and ?to
     const when = rangeSql('a.submitted_at', sp); conds.push(...when.sql); args.push(...when.args);
     if (q) {

@@ -112,6 +112,15 @@ export default function TakeExam() {
   }, cam.state === 'on' && running, snaps.reportWithEvidence);
   const voice = useVoiceWatch(cam.stream, Boolean(rules?.voiceDetection) && running, monitor.report);
   const net = useConnection(id, running, paper?.student.email);
+  // already in fullscreen (entered from the waiting room): make sure Keyboard Lock is on too (Chrome / Edge),
+  // so PrintScreen and the Windows key go to the exam page instead of Windows
+  useEffect(() => {
+    if (!running) return;
+    const lock = () => { if (document.fullscreenElement) (navigator as any).keyboard?.lock?.()?.catch?.(() => {}); };
+    lock();
+    document.addEventListener('fullscreenchange', lock);
+    return () => document.removeEventListener('fullscreenchange', lock);
+  }, [running]);
 
 
   function followGoTo(d: any) {
@@ -373,7 +382,9 @@ export default function TakeExam() {
               Write what happened (for example &quot;a Windows update message appeared&quot;). A picture of your screen
               was taken at that moment. {paper.isPractice ? 'In a real exam your teacher reads this and decides.' : 'Your teacher will read this and decide.'}
             </p>
-            <textarea className="min-h-24 w-full max-w-lg rounded border border-white/40 bg-neutral-900 p-2 text-white placeholder:text-white/50" value={lockReason} maxLength={1000}
+            {/* fixed colours: this screen is black in every theme (the exam page itself is light) */}
+            <textarea className="min-h-24 w-full max-w-lg rounded-lg border p-3 text-base" style={{ background: '#1f2937', color: '#ffffff', borderColor: 'rgb(255 255 255 / .35)', caretColor: '#ffffff' }}
+              value={lockReason} maxLength={1000}
               onChange={(e) => setLockReason(e.target.value)} placeholder="What happened?" />
             <button onClick={sendReason} disabled={lockReason.trim().length < 5} className="auth-button px-6 py-2">Send to my teacher</button>
           </>}

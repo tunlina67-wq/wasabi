@@ -105,7 +105,11 @@ export default function ReadyRoom() {
   // would count as leaving it), so there the student shares first and then goes fullscreen with one click.
   const goFull = () => {
     if (!s?.exam.requireFullscreen || s.exam.screenShare || document.fullscreenElement) return;
-    document.documentElement.requestFullscreen?.().catch(() => { /* the exam page asks again */ });
+    document.documentElement.requestFullscreen?.()
+      // Keyboard Lock (Chrome / Edge, fullscreen only): PrintScreen, the Windows key, Alt+Tab ... go to the exam page,
+      // not to Windows. It stays on when the page moves on to the exam itself.
+      .then(() => (navigator as any).keyboard?.lock?.())
+      .catch(() => { /* the exam page asks again */ });
   };
   const leaveFull = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
   async function enter(e: React.FormEvent) {

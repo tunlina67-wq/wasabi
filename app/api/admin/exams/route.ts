@@ -44,6 +44,14 @@ export async function GET(req: NextRequest) {
     }
     // the exam's day (its start, or when it was made if it has no start yet) between ?from and ?to
     const when = rangeSql('COALESCE(e.start_time, e.created_at)', sp); conds.push(...when.sql); args.push(...when.args);
+    const teacherId = sp.get('teacherId'), courseId = sp.get('courseId'), sectionId = sp.get('sectionId');
+    if (teacherId) { conds.push('u.id = ?'); args.push(teacherId); }
+    if (courseId) { conds.push('e.course_id = ?'); args.push(courseId); }
+    if (sectionId) {
+      conds.push(`(EXISTS (SELECT 1 FROM exam_sections xs WHERE xs.exam_id = e.id AND xs.section_id = ?)
+                  OR NOT EXISTS (SELECT 1 FROM exam_sections xs WHERE xs.exam_id = e.id))`);
+      args.push(sectionId);
+    }
     if (phase !== 'all') { conds.push(PHASE[phase]); for (let i = 0; i < NOWS[phase]; i++) args.push(new Date()); }
     const from = `FROM exams e LEFT JOIN courses c ON c.id = e.course_id
                   JOIN users u ON u.id = COALESCE(c.teacher_id, e.teacher_id)

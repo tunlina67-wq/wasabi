@@ -30,6 +30,12 @@ export async function GET(req: NextRequest) {
     }
     // created between ?from and ?to (components/DateRange.tsx)
     const when = rangeSql('c.created_at', req.nextUrl.searchParams); conds.push(...when.sql); args.push(...when.args);
+    const teacherId = req.nextUrl.searchParams.get('teacherId');
+    if (teacherId) { conds.push('c.teacher_id = ?'); args.push(teacherId); }
+    // running = a term is on now; not running = no term on (ended, or none yet)
+    const state = req.nextUrl.searchParams.get('state');
+    const runningSql = `EXISTS (SELECT 1 FROM course_batches b WHERE b.course_id = c.id AND b.status = 'active')`;
+    if (state === 'running') conds.push(runningSql); else if (state === 'stopped') conds.push(`NOT ${runningSql}`);
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
     const [[{ total }]]: any = await conn.execute(

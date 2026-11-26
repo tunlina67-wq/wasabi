@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import ReportButton, { dateCell } from '@/components/ReportButton';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
+import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
 
 type Course = {
   id: string; code: string; name: string; semester: string; created_at: string; teacher_id: string; teacher_name: string; teacher_email: string;
@@ -16,7 +17,10 @@ export default function AdminCoursesPage() {
   const [q, setQ] = useState('');
   const [applied, setApplied] = useState('');
   const [range, setRange] = useState<Range>(ALL_TIME); // created between (the report uses the same)
-  const filterQuery = `q=${encodeURIComponent(applied)}${rangeQuery(range)}`;
+  const [scope, setScope] = useState<Scope>(NO_SCOPE);              // of one teacher
+  const [state, setState] = useState<'' | 'running' | 'stopped'>(''); // a term running now, or not
+  const scopeText = useScopeText(scope);
+  const filterQuery = `q=${encodeURIComponent(applied)}${rangeQuery(range)}${scopeQuery(scope)}${state ? `&state=${state}` : ''}`;
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; pageSize: number; courses: Course[] } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -67,9 +71,16 @@ export default function AdminCoursesPage() {
           {applied && <button type="button" onClick={() => { setQ(''); setPage(1); setApplied(''); }} className="search-field-clear">clear</button>}
           <button className="search-field-go">Search</button>
         </form>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="date-range-label">Status</span>
+          {([['', 'All'], ['running', 'Term running'], ['stopped', 'No term running']] as const).map(([k, t]) => (
+            <button key={k || 'all'} type="button" aria-pressed={state === k} onClick={() => { setPage(1); setState(k); }} className="chip-filter">{t}</button>
+          ))}
+        </div>
+        <ScopeFilter levels={['teacher']} value={scope} onChange={(s) => { setPage(1); setScope(s); }} />
         <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Created" />
       </div>
-      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> course{data.total === 1 ? '' : 's'} created <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
+      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> course{data.total === 1 ? '' : 's'} {state === 'running' ? ' with a term running' : state === 'stopped' ? ' with no term running' : ''}{scopeText && <> · {scopeText}</>} · created <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
 
       <div className="table-wrap">
         <table>

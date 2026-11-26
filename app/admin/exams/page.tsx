@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import ReportButton, { dateCell } from '@/components/ReportButton';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
+import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
 
 type Phase = 'draft' | 'upcoming' | 'live' | 'ended';
 type Exam = {
@@ -50,7 +51,9 @@ function ExamsTab({ showGrades }: { showGrades: (e: Exam) => void }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; pageSize: number; exams: Exam[] } | null>(null);
   const [error, setError] = useState('');
-  const filterQuery = `q=${encodeURIComponent(applied)}&phase=${phase}${rangeQuery(range)}`;
+  const [scope, setScope] = useState<Scope>(NO_SCOPE); // of a course / for a section
+  const scopeText = useScopeText(scope);
+  const filterQuery = `q=${encodeURIComponent(applied)}&phase=${phase}${rangeQuery(range)}${scopeQuery(scope)}`;
 
   const load = useCallback(async () => {
     setData(null);
@@ -84,9 +87,10 @@ function ExamsTab({ showGrades }: { showGrades: (e: Exam) => void }) {
             <button key={p.k} onClick={() => { setPhase(p.k); setPage(1); }} aria-pressed={phase === p.k} className="chip-filter">{p.label}</button>
           ))}
         </div>
+        <ScopeFilter levels={['course', 'section']} value={scope} onChange={(s) => { setPage(1); setScope(s); }} />
         <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Exam day" />
       </div>
-      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> exam{data.total === 1 ? '' : 's'} on <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
+      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> exam{data.total === 1 ? '' : 's'}{scopeText && <> · {scopeText}</>} on <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="table-wrap">
@@ -135,7 +139,9 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
   const [range, setRange] = useState<Range>(ALL_TIME); // handed in between (the report uses the same)
   const [data, setData] = useState<{ total: number; pageSize: number; grades: Grade[]; exam: { id: string; title: string; course_code: string | null } | null } | null>(null);
   const [error, setError] = useState('');
-  const filterQuery = `q=${encodeURIComponent(applied)}${examId ? `&examId=${encodeURIComponent(examId)}` : ''}${rangeQuery(range)}`;
+  const [scope, setScope] = useState<Scope>(NO_SCOPE); // of a teacher / a course / a section's students
+  const scopeText = useScopeText(scope);
+  const filterQuery = `q=${encodeURIComponent(applied)}${examId ? `&examId=${encodeURIComponent(examId)}` : ''}${rangeQuery(range)}${scopeQuery(scope)}`;
 
   useEffect(() => { setPage(1); }, [examId]);
   const load = useCallback(async () => {
@@ -170,9 +176,10 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
           {applied && <button type="button" onClick={() => { setQ(''); setPage(1); setApplied(''); }} className="search-field-clear">clear</button>}
           <button className="search-field-go">Search</button>
         </form>
+        {!examId && <ScopeFilter levels={['teacher', 'course', 'section']} value={scope} onChange={(s) => { setPage(1); setScope(s); }} />}
         <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Handed in" />
       </div>
-      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> paper{data.total === 1 ? '' : 's'} handed in <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
+      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> paper{data.total === 1 ? '' : 's'}{scopeText && !examId && <> · {scopeText}</>} handed in <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="table-wrap">

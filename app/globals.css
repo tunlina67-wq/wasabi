@@ -1019,3 +1019,4 @@ html[data-theme="manga"] :is(.filter-bar, .person) { border: 2.5px solid #111; b
 html[data-theme="manga"] .person-avatar { color: #fff; background: #111; border-color: #111; }
 html[data-theme="notebook"] :is(.filter-bar, .person) { border: 1px solid rgb(30 41 140 / .2); background: #fffef9; }
 html[data-theme="notebook"] .person-avatar { color: #b0175a; background: rgb(214 36 110 / .1); border-color: rgb(214 36 110 / .4); }
+.date-input { font-size: .85rem; line-height: 1.25rem; }

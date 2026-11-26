@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import ReportButton, { dateCell, type Col } from '@/components/ReportButton';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
+import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
 
 type Role = 'student' | 'teacher' | 'admin';
 type Status = 'pending' | 'active' | 'rejected' | 'disabled';
@@ -212,6 +213,8 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
   const [page, setPage] = useState(1);
   const [applied, setApplied] = useState({ q: '', status: '' as '' | Status });
   const [range, setRange] = useState<Range>(ALL_TIME);
+  const [scope, setScope] = useState<Scope>(NO_SCOPE); // students: of a course / a section
+  const scopeText = useScopeText(scope);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [audit, setAudit] = useState<{ entries: Entry[]; total: number } | null>(null);
@@ -219,7 +222,7 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
   const [add, setAdd] = useState({ name: '', email: '', password: '', role: tab as Role });
 
   // the list's filters as a query string (the Download report uses the same, without the page)
-  const filterQuery = `role=${tab}${applied.q ? `&q=${encodeURIComponent(applied.q)}` : ''}${applied.status ? `&status=${applied.status}` : ''}${rangeQuery(range)}`;
+  const filterQuery = `role=${tab}${applied.q ? `&q=${encodeURIComponent(applied.q)}` : ''}${applied.status ? `&status=${applied.status}` : ''}${rangeQuery(range)}${tab === 'student' ? scopeQuery(scope) : ''}`;
 
   const load = useCallback(async () => {
     const r = await call(`/api/admin/users?${filterQuery}&page=${page}`);
@@ -304,6 +307,7 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
             <button key={k || 'all'} type="button" aria-pressed={applied.status === k} onClick={() => { setPage(1); setApplied({ ...applied, status: k }); }} className="chip-filter">{t}</button>
           ))}
         </div>
+        {tab === 'student' && <ScopeFilter levels={['course', 'section']} value={scope} onChange={(s) => { setPage(1); setScope(s); }} />}
         <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Joined" />
       </div>
 
@@ -312,6 +316,7 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
           <b className="text-slate-100">{data.total}</b> {data.total === 1 ? T.one : T.many}
           {applied.status ? <> · {STATUS_LABEL[applied.status].toLowerCase()}</> : null}
           {' '}joined <b className="text-slate-200">{rangeText(range)}</b>
+          {tab === 'student' && scopeText && <> · in <b className="text-slate-200">{scopeText}</b></>}
           {applied.q && <> · matching “{applied.q}”</>}
         </p>
       )}

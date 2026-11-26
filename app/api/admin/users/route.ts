@@ -49,6 +49,12 @@ export async function GET(req: NextRequest) {
     if (status && STATUSES.includes(status)) { where.push('status = ?'); args.push(status); }
     // joined between ?from and ?to (components/DateRange.tsx)
     const when = rangeSql('created_at', sp); where.push(...when.sql); args.push(...when.args);
+    // students of a course (and of one section of it): components/ScopeFilter.tsx
+    const courseId = sp.get('courseId'), sectionId = sp.get('sectionId');
+    if (courseId) {
+      where.push(`EXISTS (SELECT 1 FROM course_students cs WHERE cs.student_id = users.id AND cs.course_id = ?${sectionId ? ' AND cs.section_id = ?' : ''})`);
+      args.push(courseId, ...(sectionId ? [sectionId] : []));
+    }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
     const [[{ total }]]: any = await conn.execute(`SELECT COUNT(*) AS total FROM users ${clause}`, args);
