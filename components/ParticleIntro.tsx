@@ -39,7 +39,7 @@ function photoMask(u: number, v: number, grain: number) {
   return across * down;
 }
 
-export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASABI', subtitle = 'AI-proctored online exams' }:
+export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASABI', subtitle = 'Web Assessment with Secure Anti-cheating Browser Integrity' }:
   { src?: string; title?: string; subtitle?: string }) {
   const wrap = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -271,8 +271,21 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
       <div className={`intro-text ${shown ? 'intro-text-on' : ''}`}>
         <p className="intro-kicker">Welcome to</p>
         <h1 className="intro-title">{title}</h1>
-        <p className="intro-sub">{subtitle}</p>
-        <a href="#start" className="intro-go">Get started <span aria-hidden>↓</span></a>
+        {/* the name spelled out: the capitals light up W·A·S·A·B·I */}
+        <p className="intro-acro" aria-label={subtitle}>
+          <span><b>W</b>eb</span> <span><b>A</b>ssessment</span> <span>with</span> <span><b>S</b>ecure</span>{' '}
+          <span><b>A</b>nti-cheating</span> <span><b>B</b>rowser</span> <span><b>I</b>ntegrity</span>
+        </p>
+        <p className="intro-sub">Online exams students can sit from anywhere, and teachers can trust.</p>
+        <ul className="intro-points">
+          <li><span aria-hidden>🔒</span>Locked-down exam screen</li>
+          <li><span aria-hidden>📷</span>Camera &amp; tab checks</li>
+          <li><span aria-hidden>🧑‍🏫</span>The teacher decides every warning</li>
+        </ul>
+        <span className="intro-actions">
+          <a href="#start" className="intro-go intro-go-main">Get started <span aria-hidden>↓</span></a>
+          <a href="/login" className="intro-go">Log in</a>
+        </span>
       </div>
     </section>
   );

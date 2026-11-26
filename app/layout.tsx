@@ -21,8 +21,8 @@ const marker = Permanent_Marker({ variable: "--font-marker", subsets: ["latin"],
 const hand = Patrick_Hand({ variable: "--font-hand", subsets: ["latin"], weight: "400", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "WASABI · AI-proctored online exams",
-  description: "Create exams, let students take them securely online, and review AI-proctored results.",
+  title: "WASABI · Secure online exams",
+  description: "WASABI: Web Assessment with Secure Anti-cheating Browser Integrity. Create exams, let students sit them securely from anywhere, and review fair, evidence-backed results.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

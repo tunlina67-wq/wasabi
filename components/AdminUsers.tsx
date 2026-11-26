@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import ReportButton, { dateCell, type Col } from '@/components/ReportButton';
+import { Nums, hueOf, tone } from '@/components/ListBits';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
 
@@ -99,12 +100,12 @@ function Person({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; on
   const waiting = u.status === 'pending' || u.status === 'rejected';
 
   return (
-    <li className={`person ${u.status === 'disabled' ? 'person-off' : ''}`}>
-      <div className="flex items-center gap-3">
+    <li className={`person row ${u.status === 'disabled' ? 'person-off' : ''}`} style={tone(hueOf(u.name))}>
+      <div className="row-main">
         <span className="person-avatar" aria-hidden>{initials(u.name)}</span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-1.5">
-            <b className="truncate text-slate-100">{u.name}</b>
+            <b className="row-title">{u.name}</b>
             {isMe && <span className="text-xs text-slate-500">(you)</span>}
             <span className={`badge ${STATUS_BADGE[u.status]}`}>{STATUS_LABEL[u.status]}</span>
             {u.role === 'admin' && u.status === 'pending' && <span className="badge badge-warn">admin request</span>}
@@ -112,15 +113,17 @@ function Person({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; on
             {u.role === 'teacher' && (u.verification === 'approved' ? <span className="badge badge-ok">approved</span>
               : u.verification === 'pending' ? <span className="badge badge-warn">approval waiting</span> : <span className="badge">not approved</span>)}
           </span>
-          <span className="mt-0.5 block truncate text-xs text-slate-400">
+          <span className="row-sub">
             {u.email}
             {u.role === 'student' && <> · ID <span className="font-mono">{u.student_no || '—'}</span></>}
-            {u.role === 'teacher' && <> · {u.courses ?? 0} course{u.courses === 1 ? '' : 's'} · <Link href={`/t/${u.id}`} className="hover:text-slate-200">profile ↗</Link></>}
+            {u.role === 'teacher' && <> · <Link href={`/t/${u.id}`} className="hover:underline">profile ↗</Link></>}
             {!Number(u.email_verified) && <span className="text-amber-300"> · email not verified</span>}
           </span>
           {u.status_reason && <span className="block text-xs text-slate-500">“{u.status_reason}”</span>}
         </span>
-        <span className="hidden shrink-0 text-right text-xs text-slate-400 sm:block" title={when(u.created_at)}>joined<br /><b className="text-slate-200">{joined(u.created_at)}</b></span>
+        {u.role === 'student' && <Nums items={[{ n: u.joined_courses ?? 0, label: 'courses' }, { n: u.exams_taken ?? 0, label: 'exams done' }]} />}
+        {u.role === 'teacher' && <Nums items={[{ n: u.courses ?? 0, label: 'courses' }]} />}
+        <span className="row-joined" title={when(u.created_at)}>joined<b>{joined(u.created_at)}</b></span>
         {!isMe && waiting && (
           <button disabled={busy || (u.role === 'admin' && !Number(u.email_verified))}
             title={u.role === 'admin' && !Number(u.email_verified) ? 'Wait until they verify their email' : undefined}

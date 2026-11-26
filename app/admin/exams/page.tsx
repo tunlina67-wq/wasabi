@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import ReportButton, { dateCell } from '@/components/ReportButton';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
+import { DateChip, Nums, hueOf, tone } from '@/components/ListBits';
 
 type Phase = 'draft' | 'upcoming' | 'live' | 'ended';
 type Exam = {
@@ -27,6 +28,7 @@ const PHASES: { k: 'all' | Phase; label: string }[] = [
   { k: 'all', label: 'All' }, { k: 'live', label: 'Live now' }, { k: 'upcoming', label: 'Upcoming' }, { k: 'ended', label: 'Ended' }, { k: 'draft', label: 'Draft' },
 ];
 const PHASE_BADGE: Record<Phase, string> = { draft: 'badge', upcoming: 'badge badge-info', live: 'badge badge-ok', ended: 'badge' };
+const PHASE_HUE: Record<Phase, number> = { draft: 220, upcoming: 210, live: 145, ended: 260 }; // the date chip's colour
 const when = (s: string | null) => (s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const MODE: Record<string, string> = { full: 'Full proctoring', open_book: 'Open book', light: 'Light', practice: 'Practice' };
 
@@ -66,14 +68,6 @@ function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) =>
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <ReportButton<Exam> name="wasabi-exams" url={`/api/admin/exams?${filterQuery}`} pick={(d) => d.exams} cols={[
-          ['Exam', (e) => e.title], ['Phase', (e) => e.phase], ['Mode', (e) => MODE[e.mode] ?? e.mode], ['Practice', (e) => (e.is_practice ? 'yes' : 'no')],
-          ['Course', (e) => e.course_code], ['Course name', (e) => e.course_name], ['Teacher', (e) => e.teacher_name],
-          ['Starts', (e) => dateCell(e.start_time)], ['Ends', (e) => dateCell(e.end_at)], ['Minutes', (e) => e.duration_minutes],
-          ['Questions', (e) => e.questions], ['Started', (e) => e.attempts], ['Handed in', (e) => e.handed_in],
-          ['Average %', (e) => e.average], ['Exam ID', (e) => e.id]]} />
-      </div>
       <div className="filter-bar">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="search-field">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -90,43 +84,47 @@ function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) =>
         <ScopeFilter levels={['course', 'section']} value={scope} onChange={(s) => { setPage(1); setScope(s); }} />
         <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Exam day" />
       </div>
-      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> exam{data.total === 1 ? '' : 's'}{scopeText && <> · {scopeText}</>} on <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {data ? <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> exam{data.total === 1 ? '' : 's'}{scopeText && <> · {scopeText}</>} on <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p> : <span />}
+        <ReportButton<Exam> name="wasabi-exams" url={`/api/admin/exams?${filterQuery}`} pick={(d) => d.exams} cols={[
+          ['Exam', (e) => e.title], ['Phase', (e) => e.phase], ['Mode', (e) => MODE[e.mode] ?? e.mode], ['Practice', (e) => (e.is_practice ? 'yes' : 'no')],
+          ['Course', (e) => e.course_code], ['Course name', (e) => e.course_name], ['Teacher', (e) => e.teacher_name],
+          ['Starts', (e) => dateCell(e.start_time)], ['Ends', (e) => dateCell(e.end_at)], ['Minutes', (e) => e.duration_minutes],
+          ['Questions', (e) => e.questions], ['Started', (e) => e.attempts], ['Handed in', (e) => e.handed_in],
+          ['Average %', (e) => e.average], ['Exam ID', (e) => e.id]]} />
+      </div>
       {error && <p className="text-sm text-red-400">{error}</p>}
 
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Exam</th><th>Course · teacher</th><th>When</th><th className="text-right">Questions</th><th className="text-right">Handed in</th><th className="text-right">Average</th><th></th></tr></thead>
-          <tbody>
-            {!data && !error && <tr><td colSpan={7} className="text-center text-slate-400">Loading…</td></tr>}
-            {data?.exams.map((e) => (
-              <tr key={e.id}>
-                <td>
-                  <Link href={`/teacher/exams/${e.id}`} className="font-semibold text-slate-100 hover:text-blue-300">{e.title}</Link>
-                  <div className="mt-0.5 flex flex-wrap gap-1 text-xs">
-                    <span className={PHASE_BADGE[e.phase]}>{e.phase === 'live' ? '● live' : e.phase}</span>
-                    <span className="text-slate-500">{MODE[e.mode] ?? e.mode}{e.is_practice ? ' · practice' : ''}</span>
-                  </div>
-                </td>
-                <td>
-                  {e.course_id ? <Link href={`/teacher/courses/${e.course_id}`} className="text-sm hover:text-blue-300">{e.course_code} – {e.course_name}</Link> : <span className="text-sm text-slate-500">no course</span>}
-                  <div className="text-xs text-slate-400">{e.teacher_name}</div>
-                </td>
-                <td className="text-sm">{when(e.start_time)}<div className="text-xs text-slate-500">{e.duration_minutes} min</div></td>
-                <td className="text-right tabular-nums">{e.questions}</td>
-                <td className="text-right tabular-nums">{e.handed_in}{e.attempts > e.handed_in && <div className="text-xs text-amber-300">{e.attempts - e.handed_in} writing</div>}</td>
-                <td className="text-right tabular-nums">{e.average == null ? <span className="text-slate-500">—</span> : `${e.average}%`}</td>
-                <td className="text-right">
-                  <span className="flex justify-end gap-2">
-                    {e.handed_in > 0 && <button onClick={() => showGrades(e)} className="btn">Grades</button>}
-                    <Link href={`/teacher/exams/${e.id}`} className="btn">Open →</Link>
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {data && data.exams.length === 0 && <tr><td colSpan={7} className="text-center text-slate-400">No exams match.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <ul className="person-list">
+        {!data && !error && <li className="row-empty">Loading…</li>}
+        {data?.exams.map((e) => (
+          <li key={e.id} className={`person row ${e.phase === 'live' ? 'row-live' : ''}`} style={tone(hueOf(e.course_code ?? e.title))}>
+            <div className="row-main">
+              <DateChip iso={e.start_time} h={PHASE_HUE[e.phase]} />
+              <span className="min-w-0 flex-1">
+                <Link href={`/teacher/exams/${e.id}`} className="row-title">{e.title}</Link>
+                <span className="row-meta">
+                  <span className={PHASE_BADGE[e.phase]}>{e.phase === 'live' ? '● live now' : e.phase}</span>
+                  <span>{MODE[e.mode] ?? e.mode}{e.is_practice ? ' · practice' : ''} · {e.duration_minutes} min</span>
+                </span>
+                <span className="row-sub">
+                  {e.course_id ? <Link href={`/teacher/courses/${e.course_id}`} className="hover:underline"><b>{e.course_code}</b> {e.course_name}</Link> : 'no course'} · 🧑‍🏫 {e.teacher_name}
+                </span>
+              </span>
+              <Nums items={[
+                { n: e.questions, label: 'questions' },
+                { n: e.handed_in, label: 'handed in', sub: e.attempts > e.handed_in ? <span className="text-amber-300">{e.attempts - e.handed_in} writing</span> : undefined },
+                { n: e.average == null ? '—' : `${e.average}%`, label: 'average', cls: e.average == null ? 'row-num-none' : e.average >= 50 ? 'row-num-ok' : 'row-num-bad' },
+              ]} />
+              <span className="row-actions">
+                {e.handed_in > 0 && <button onClick={() => showGrades(e)} className="btn">Grades</button>}
+                <Link href={`/teacher/exams/${e.id}`} className="btn">Open →</Link>
+              </span>
+            </div>
+          </li>
+        ))}
+        {data && data.exams.length === 0 && <li className="row-empty">No exams match.</li>}
+      </ul>
       {data && <Pager total={data.total} page={page} size={data.pageSize} setPage={setPage} what="exam(s)" />}
     </div>
   );
@@ -162,13 +160,6 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
           <Link href={`/teacher/exams/${examId}/results`} className="ml-auto btn px-3 py-1 text-xs">Full results page →</Link>
         </p>
       )}
-      <div className="flex justify-end">
-        <ReportButton<Grade> name={examId ? 'wasabi-grades-exam' : 'wasabi-grades'} pick={(d) => d.grades} url={`/api/admin/grades?${filterQuery}`} cols={[
-          ['Student', (g) => g.studentName], ['Student ID', (g) => g.studentNo], ['Email', (g) => g.studentEmail],
-          ['Exam', (g) => g.examTitle], ['Course', (g) => g.courseCode], ['Course name', (g) => g.courseName],
-          ['Handed in', (g) => dateCell(g.submittedAt)], ['Mark', (g) => g.score], ['Out of', (g) => g.max], ['Percent', (g) => g.percent],
-          ['Answers to mark', (g) => g.toMark], ['Serious violations', (g) => g.serious], ['Review', (g) => g.review], ['Attempt ID', (g) => g.id]]} />
-      </div>
       <div className="filter-bar">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="search-field">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -179,43 +170,42 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
         {!examId && <ScopeFilter levels={['teacher', 'course', 'section']} value={scope} onChange={(s) => { setPage(1); setScope(s); }} />}
         <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Handed in" />
       </div>
-      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> paper{data.total === 1 ? '' : 's'}{scopeText && !examId && <> · {scopeText}</>} handed in <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {data ? <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> paper{data.total === 1 ? '' : 's'}{scopeText && !examId && <> · {scopeText}</>} handed in <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p> : <span />}
+        <ReportButton<Grade> name={examId ? 'wasabi-grades-exam' : 'wasabi-grades'} pick={(d) => d.grades} url={`/api/admin/grades?${filterQuery}`} cols={[
+          ['Student', (g) => g.studentName], ['Student ID', (g) => g.studentNo], ['Email', (g) => g.studentEmail],
+          ['Exam', (g) => g.examTitle], ['Course', (g) => g.courseCode], ['Course name', (g) => g.courseName],
+          ['Handed in', (g) => dateCell(g.submittedAt)], ['Mark', (g) => g.score], ['Out of', (g) => g.max], ['Percent', (g) => g.percent],
+          ['Answers to mark', (g) => g.toMark], ['Serious violations', (g) => g.serious], ['Review', (g) => g.review], ['Attempt ID', (g) => g.id]]} />
+      </div>
       {error && <p className="text-sm text-red-400">{error}</p>}
 
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Student</th><th>Exam · course</th><th>Handed in</th><th className="text-right">Mark</th><th>Notes</th><th></th></tr></thead>
-          <tbody>
-            {!data && !error && <tr><td colSpan={6} className="text-center text-slate-400">Loading…</td></tr>}
-            {data?.grades.map((g) => (
-              <tr key={g.id}>
-                <td>
-                  <span className="font-semibold text-slate-100">{g.studentName}</span>
-                  <div className="text-xs text-slate-400">{g.studentNo ? `${g.studentNo} · ` : ''}{g.studentEmail}</div>
-                </td>
-                <td>
-                  <span className="text-sm">{g.examTitle}</span>
-                  <div className="text-xs text-slate-500">{g.courseCode ? `${g.courseCode} – ${g.courseName}` : 'no course'}</div>
-                </td>
-                <td className="text-sm">{when(g.submittedAt)}</td>
-                <td className="text-right tabular-nums">
-                  <b className="text-white">{g.score}</b>{g.max != null && <span className="text-slate-400"> / {g.max}</span>}
-                  {g.percent != null && <div className={`text-xs ${g.percent >= 50 ? 'text-green-300' : 'text-red-300'}`}>{g.percent}%</div>}
-                </td>
-                <td>
-                  <span className="flex flex-wrap gap-1 text-xs">
-                    {g.toMark > 0 && <span className="badge badge-warn">{g.toMark} to mark</span>}
-                    {g.serious > 0 && <span className="badge badge-bad">{g.serious} serious</span>}
-                    {g.review && g.review !== 'pending' && <span className="badge">{g.review}</span>}
-                  </span>
-                </td>
-                <td className="text-right"><Link href={`/teacher/attempts/${g.id}`} className="btn">Paper →</Link></td>
-              </tr>
-            ))}
-            {data && data.grades.length === 0 && <tr><td colSpan={6} className="text-center text-slate-400">No handed-in papers match.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <ul className="person-list">
+        {!data && !error && <li className="row-empty">Loading…</li>}
+        {data?.grades.map((g) => (
+          <li key={g.id} className="person row" style={tone(hueOf(g.studentName))}>
+            <div className="row-main">
+              <span className="person-avatar" aria-hidden>{g.studentName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'}</span>
+              <span className="min-w-0 flex-1">
+                <span className="row-title">{g.studentName}</span>
+                <span className="row-meta">
+                  <span>{g.studentNo ? <>ID <span className="font-mono">{g.studentNo}</span> · </> : ''}{g.studentEmail}</span>
+                  {g.toMark > 0 && <span className="badge badge-warn">{g.toMark} to mark</span>}
+                  {g.serious > 0 && <span className="badge badge-bad">{g.serious} serious</span>}
+                  {g.review && g.review !== 'pending' && <span className="badge">{g.review}</span>}
+                </span>
+                <span className="row-sub">📝 {g.examTitle} · {g.courseCode ? <><b>{g.courseCode}</b> {g.courseName}</> : 'no course'} · handed in {when(g.submittedAt)}</span>
+              </span>
+              <Nums items={[
+                { n: <>{g.score}{g.max != null && <small> / {g.max}</small>}</>, label: 'mark' },
+                { n: g.percent == null ? '—' : `${g.percent}%`, label: 'score', cls: g.percent == null ? 'row-num-none' : g.percent >= 50 ? 'row-num-ok' : 'row-num-bad' },
+              ]} />
+              <span className="row-actions"><Link href={`/teacher/attempts/${g.id}`} className="btn">Paper →</Link></span>
+            </div>
+          </li>
+        ))}
+        {data && data.grades.length === 0 && <li className="row-empty">No handed-in papers match.</li>}
+      </ul>
       {data && <Pager total={data.total} page={page} size={data.pageSize} setPage={setPage} what="paper(s)" />}
     </div>
   );
@@ -243,13 +233,13 @@ function AdminExams() {
         <p className="page-sub">Every exam on WASABI and every handed-in paper. Open one to manage it like its teacher.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <button type="button" onClick={() => go('exams', undefined, true)} className="ov-tile ov-tile-row" style={{ '--c': '16 185 129' } as React.CSSProperties}>
+        <button type="button" onClick={() => go('exams', undefined, true)} className="ov-tile ov-tile-row" style={{ '--h': 158 } as React.CSSProperties}>
           <span className="ov-tile-icon" aria-hidden>{now?.live_exams ? <i className="ov-live-dot" /> : '⏸'}</span>
           <span className="ov-tile-n stat-value">{now ? now.live_exams : '–'}</span>
           <span className="ov-tile-label">Exams running now</span>
           <span className="ov-tile-go" aria-hidden>→</span>
         </button>
-        <button type="button" onClick={() => go('grades')} className="ov-tile ov-tile-row" style={{ '--c': '59 130 246' } as React.CSSProperties}>
+        <button type="button" onClick={() => go('grades')} className="ov-tile ov-tile-row" style={{ '--h': 217 } as React.CSSProperties}>
           <span className="ov-tile-icon" aria-hidden>📈</span>
           <span className="ov-tile-n stat-value">{now ? now.attempts_week : '–'}</span>
           <span className="ov-tile-label">Exam attempts this week</span>

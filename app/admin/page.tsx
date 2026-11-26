@@ -32,11 +32,11 @@ export default function AdminHome() {
   const totalWaiting = waiting.reduce((s, w) => s + w.n, 0);
 
   const tiles = [
-    { n: o.students, label: 'Students', icon: '🎓', c: '59 130 246', href: '/admin/students', text: 'Accounts, courses joined, exams handed in' },
-    { n: o.teachers, label: 'Teachers', icon: '🧑‍🏫', c: '16 185 129', href: '/admin/teachers', text: 'Teachers and their verification' },
-    { n: o.courses, label: 'Courses', icon: '📚', c: '245 158 11', href: '/admin/courses', text: 'Terms, sections and their exams' },
-    { n: o.exams, label: 'Exams', icon: '📝', c: '168 85 247', href: '/admin/exams', text: o.live_exams ? `${o.live_exams} running now` : 'Exams and grades', live: o.live_exams > 0 },
-    { n: o.admins, label: 'Admins', icon: '🛡️', c: '236 72 153', href: '/admin/admins', text: 'Who runs WASABI' },
+    { n: o.students, label: 'Students', icon: '🎓', h: 217, href: '/admin/students', text: 'Accounts, courses joined, exams handed in' },
+    { n: o.teachers, label: 'Teachers', icon: '🧑‍🏫', h: 158, href: '/admin/teachers', text: 'Teachers and their verification' },
+    { n: o.courses, label: 'Courses', icon: '📚', h: 36, href: '/admin/courses', text: 'Terms, sections and their exams' },
+    { n: o.exams, label: 'Exams', icon: '📝', h: 271, href: '/admin/exams', text: o.live_exams ? `${o.live_exams} running now` : 'Exams and grades', live: o.live_exams > 0 },
+    { n: o.admins, label: 'Admins', icon: '🛡️', h: 330, href: '/admin/admins', text: 'Who runs WASABI' },
   ];
 
   return (
@@ -67,7 +67,7 @@ export default function AdminHome() {
 
       <section className="ov-tiles">
         {tiles.map((t) => (
-          <Link key={t.label} href={t.href} className="ov-tile" style={{ '--c': t.c } as React.CSSProperties}>
+          <Link key={t.label} href={t.href} className="ov-tile" style={{ '--h': t.h } as React.CSSProperties}>
             <span className="ov-tile-icon" aria-hidden>{t.icon}</span>
             <span className="ov-tile-n stat-value">{t.n}</span>
             <span className="ov-tile-label">{t.label}</span>
