@@ -1,9 +1,11 @@
 // app/api/teacher/courses/[courseId]/route.ts
 //   GET    → the course with its batches, sections, students (with batch / section), invite links and list size
 //   PATCH  { code, name, semester, description }   → edit the course
-//   DELETE (?force=1)                               → delete the course. Refused once students have taken one of its exams,
-//                                                     except for a platform admin who confirms (force=1).
-// Who may: the course's teacher, a school admin of the course's school, a platform admin (utils/access.ts).
+//          { action: 'request_delete', reason }   → a big course (utils/courseSize.ts): ask a platform admin to delete it
+//          { action: 'cancel_delete' }            → take that request back
+//   DELETE (?force=1)                               → delete the course. A big course: only a platform admin, who
+//                                                     confirms (force=1) when students took its exams; a teacher asks instead.
+// Who may: the course's teacher, a platform admin (utils/access.ts).
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
@@ -11,6 +13,8 @@ import { courseAccess, isStaff } from '@/utils/access';
 import { audit } from '@/utils/audit';
 import { teachingAccess } from '@/utils/plans';
 import { closeOverdueAttempts } from '@/utils/overdue';
+import { courseSize } from '@/utils/courseSize';
+import { notifyMany } from '@/utils/notify';
 
 const bad = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
 type Ctx = { params: Promise<{ courseId: string }> };
@@ -66,6 +70,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       `SELECT COUNT(*) AS n FROM course_join_requests WHERE course_id = ? AND status = 'pending'`, [courseId]);
     const [[roster]]: any = await conn.execute(
       `SELECT COUNT(*) AS n, SUM(claimed_by IS NOT NULL) AS joined FROM course_roster WHERE course_id = ?`, [courseId]);
+    const [[del]]: any = await conn.execute(`SELECT delete_requested_at, delete_reason FROM courses WHERE id = ?`, [courseId]);
+    const size = await courseSize(conn, courseId);
 
     return NextResponse.json({
       id: c.id, code: c.code, name: c.name, semester: c.semester, description: c.description,
@@ -78,6 +84,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       allowedModes: plan.ok ? plan.plan.modes : [], canTeach: plan.ok, planNote: plan.ok ? null : plan.error,
       roster: { listed: Number(roster.n), joined: Number(roster.joined ?? 0) },
       pendingRequests: Number(pend.n),
+      size, deleteRequest: del?.delete_requested_at ? { at: del.delete_requested_at, reason: del.delete_reason } : null,
       schoolTeachers, meId: user.id,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } finally {
@@ -92,6 +99,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   const { courseId } = await params;
   let body: any;
   try { body = await req.json(); } catch { return bad('Invalid JSON'); }
+  if (body.action === 'request_delete' || body.action === 'cancel_delete') return deleteRequest(user, courseId, body);
 
   const code = String(body.code ?? '').trim().toUpperCase();
   const name = String(body.name ?? '').trim();
@@ -133,12 +141,16 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
   try {
     const acc = await courseAccess(conn, user, courseId, 'write');
     if ('error' in acc) return acc.error;
-    const [[a]]: any = await conn.execute(
-      `SELECT COUNT(*) AS n FROM exam_attempts x JOIN exams e ON e.id = x.exam_id WHERE e.course_id = ?`, [courseId]);
-    if (Number(a.n) > 0 && !(acc.level === 'platform_admin' && force)) {
-      return bad(acc.level === 'platform_admin'
-        ? `Students took exams in this course (${a.n} attempts). Deleting it also deletes their answers, grades and evidence. Confirm to delete anyway.`
-        : 'Students have already taken exams in this course, so it cannot be deleted (their grades and evidence are kept). End its batch instead.', 409);
+    const size = await courseSize(conn, courseId);
+    const a = { n: size.attempts };
+    if (size.big && acc.level !== 'platform_admin') {
+      return NextResponse.json({
+        error: `This course has ${size.students} student${size.students === 1 ? '' : 's'} and ${size.attempts} exam attempt${size.attempts === 1 ? '' : 's'}. Ask a platform admin to delete it.`,
+        needsApproval: true,
+      }, { status: 409 });
+    }
+    if (size.attempts > 0 && !force) {
+      return bad(`Students took exams in this course (${a.n} attempts). Deleting it also deletes their answers, grades and evidence. Confirm to delete anyway.`, 409);
     }
     await conn.beginTransaction();
     try {
@@ -152,7 +164,40 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
       await conn.rollback().catch(() => {});
       throw e;
     }
+    // a platform admin deleted someone else's course (their request, approved): the teacher is told
+    if (acc.level === 'platform_admin' && acc.course.teacher_id !== user.id) {
+      await notifyMany(conn, [acc.course.teacher_id], {
+        type: 'course_deleted', title: `Course ${acc.course.code} was deleted`,
+        body: `${acc.course.name} was deleted by a platform admin.`, link: '/teacher/dashboard',
+      }).catch(() => {});
+    }
     return NextResponse.json({ ok: true });
+  } finally {
+    await conn.end();
+  }
+}
+
+// a big course: the teacher asks a platform admin to delete it (or takes the request back). The admins are told on their bell.
+async function deleteRequest(user: any, courseId: string, body: any) {
+  const conn = await getConnection();
+  try {
+    const acc = await courseAccess(conn, user, courseId, 'write');
+    if ('error' in acc) return acc.error;
+    if (body.action === 'cancel_delete') {
+      await conn.execute(`UPDATE courses SET delete_requested_at = NULL, delete_reason = NULL WHERE id = ?`, [courseId]);
+      return NextResponse.json({ ok: true, message: 'Request taken back. The course stays.' });
+    }
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 255) : '';
+    if (!reason) return bad('Write why the course should be deleted');
+    await conn.execute(`UPDATE courses SET delete_requested_at = NOW(), delete_reason = ? WHERE id = ?`, [reason, courseId]);
+    const [admins]: any = await conn.execute(`SELECT id FROM users WHERE role = 'admin' AND status = 'active' AND id <> ?`, [user.id]);
+    await notifyMany(conn, admins.map((x: any) => x.id), {
+      type: 'course_delete_request', title: `Delete course ${acc.course.code}?`,
+      body: `${acc.course.name}: “${reason}” · check it on the Approvals page.`, link: '/admin/approvals?show=courses',
+    }, { email: false }).catch(() => {});
+    await audit(conn, { id: user.id, role: acc.level === 'owner' ? 'teacher' : acc.level }, 'course_delete_requested', { type: 'course', id: courseId },
+      { code: acc.course.code, name: acc.course.name, reason });
+    return NextResponse.json({ ok: true, message: 'Sent to a platform admin. The course stays as it is until then.' });
   } finally {
     await conn.end();
   }

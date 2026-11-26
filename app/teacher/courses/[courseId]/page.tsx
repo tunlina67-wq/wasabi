@@ -25,6 +25,8 @@ type Course = {
   schoolTeachers?: { id: string; name: string }[]; meId?: string; teacherId?: string;
   batches: Batch[]; sections: Section[]; students: Student[]; invites: Invite[]; roster: { listed: number; joined: number };
   exams: CourseExam[]; allowedModes: string[]; canTeach: boolean; planNote: string | null; pendingRequests: number;
+  // a big course (students took its exams, or many students) is deleted only after a platform admin approves
+  size?: { attempts: number; students: number; big: boolean }; deleteRequest?: { at: string; reason: string | null } | null;
 };
 type CourseExam = {
   id: string; title: string; status: 'draft' | 'published' | 'closed'; mode: string; start_time: string | null; end_time: string | null;
@@ -190,6 +192,7 @@ export default function CoursePage() {
 
       {tab === 'settings' && <CourseDetails course={course} busy={busy} structure={structure}
         onSave={(f) => call(`/api/teacher/courses/${courseId}`, 'PATCH', f, 'Course saved.')}
+        onAskDelete={(reason) => call(`/api/teacher/courses/${courseId}`, 'PATCH', reason === null ? { action: 'cancel_delete' } : { action: 'request_delete', reason })}
         onDelete={async (force) => {
           const r = await call(`/api/teacher/courses/${courseId}${force ? '?force=1' : ''}`, 'DELETE', undefined, 'Course deleted.');
           if (r.ok) router.push(course.access === 'platform_admin' ? '/admin/courses' : '/teacher/dashboard');
@@ -716,8 +719,9 @@ function AddExam({ course, onCancel, onCreated }: { course: Course; onCancel: ()
   );
 }
 
-function CourseDetails({ course, busy, onSave, onDelete, structure }: {
+function CourseDetails({ course, busy, onSave, onDelete, onAskDelete, structure }: {
   course: Course; busy: boolean; onSave: (f: object) => Promise<{ ok: boolean }>; onDelete: (force: boolean) => void;
+  onAskDelete: (reason: string | null) => Promise<{ ok: boolean }>;
   structure: (body: object, okText?: string) => Promise<{ ok: boolean }>;
 }) {
   const term = course.batches.find((b) => b.status === 'active') ?? course.batches[0] ?? null;
@@ -810,17 +814,36 @@ function CourseDetails({ course, busy, onSave, onDelete, structure }: {
       )}
 
       <section className="rounded-xl border border-red-500/30 p-4">
-        <button type="button" onClick={() => setDanger(!danger)} className="text-sm font-semibold text-red-300">{danger ? '▾' : '▸'} Delete this course</button>
-        {danger && (
+        <button type="button" onClick={() => setDanger(!danger)} className="text-sm font-semibold text-red-300">
+          {danger ? '▾' : '▸'} Delete this course
+          {course.deleteRequest && <span className="badge badge-warn ml-2 align-middle">waiting for an admin</span>}
+        </button>
+        {(danger || course.deleteRequest) && (
           <div className="mt-3 space-y-2 text-sm">
-            <p className="text-slate-300">Deletes the course with its terms, sections, links and exams. Refused once students have taken an exam (their grades and evidence are kept): end the term instead.</p>
-            <div className="flex flex-wrap gap-2">
-              <button disabled={busy} onClick={() => confirm(`Delete ${course.code}?`) && onDelete(false)} className="btn btn-danger">Delete {course.code}</button>
-              {course.access === 'platform_admin' && (
-                <button disabled={busy} onClick={() => confirm('Delete EVERYTHING in this course, including students’ answers, grades and evidence? This cannot be undone.') && onDelete(true)}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-white">Platform admin: delete even with results</button>
-              )}
-            </div>
+            {course.deleteRequest ? (
+              <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-amber-200">
+                <span>⏳ You asked a platform admin to delete this course on {new Date(course.deleteRequest.at).toLocaleString()}
+                  {course.deleteRequest.reason ? <> (“{course.deleteRequest.reason}”)</> : null}. It stays as it is until then.</span>
+                <button type="button" disabled={busy} onClick={() => onAskDelete(null)} className="btn px-2.5 py-1 text-xs">Take it back</button>
+              </p>
+            ) : course.size?.big && course.access !== 'platform_admin' ? (
+              <>
+                <p className="text-slate-300">
+                  This course has <b>{course.size.students}</b> student{course.size.students === 1 ? '' : 's'} and <b>{course.size.attempts}</b> exam attempt{course.size.attempts === 1 ? '' : 's'}.
+                  Deleting it removes their answers, grades and evidence, so a platform admin checks it first. To keep the results, end the term instead.
+                </p>
+                <AskDelete busy={busy} onSend={onAskDelete} code={course.code} />
+              </>
+            ) : (
+              <>
+                <p className="text-slate-300">Deletes the course with its terms, sections, links and exams{course.size?.attempts ? ', and the students’ answers, grades and evidence' : ''}. This cannot be undone.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button disabled={busy}
+                    onClick={() => confirm(course.size?.attempts ? `Delete ${course.code} with ${course.size.attempts} exam attempts (answers, grades, evidence)? This cannot be undone.` : `Delete ${course.code}?`) && onDelete(!!course.size?.attempts)}
+                    className="btn btn-danger">Delete {course.code}</button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </section>
@@ -1288,6 +1311,19 @@ function MoveStudents({ courseId, course, students, onClose, onDone }: {
           <button className="auth-button mt-0 w-auto px-4" disabled={busy || !to || !!error || (secs.length > 1 && !sec)} onClick={move}>{busy ? 'Moving…' : 'Move'}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// a big course: write why, and ask a platform admin to delete it
+function AskDelete({ busy, onSend, code }: { busy: boolean; onSend: (reason: string) => Promise<{ ok: boolean }>; code: string }) {
+  const [reason, setReason] = useState('');
+  return (
+    <div className="space-y-2">
+      <textarea className="auth-input mt-0 min-h-16" maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)}
+        placeholder={`Why should ${code} be deleted? e.g. a duplicate course, made by mistake`} />
+      <button disabled={busy || !reason.trim()} onClick={async () => { const r = await onSend(reason.trim()); if (r.ok) setReason(''); }} className="btn btn-danger">
+        Ask an admin to delete {code}</button>
     </div>
   );
 }

@@ -42,6 +42,11 @@ export default function TeacherCourses() {
     const res = await fetch(`/api/teacher/courses/${c.id}`, { method: 'DELETE' });
     const d = await res.json().catch(() => ({}));
     setBusy(null);
+    // a big course: a platform admin has to approve; the request is made on the course's Edit course tab
+    if (res.status === 409 && d.needsApproval) {
+      if (confirm(`${d.error}\n\nOpen the course to send the request?`)) router.push(`/teacher/courses/${c.id}?tab=settings`);
+      return;
+    }
     if (!res.ok) { setMsg({ ok: false, text: d.error ?? 'Could not delete the course' }); return; }
     setMsg({ ok: true, text: `${c.code} – ${c.name} was deleted.` });
     t.reload();

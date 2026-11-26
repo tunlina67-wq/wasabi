@@ -3,6 +3,7 @@
 // Teacher accounts to approve: each request with the teacher's CV (and certificate), approve or reject with a reason.
 // A teacher can use WASABI only after this approval.
 // Account changes (?show=changes): a new email, a new password or deleting the account, asked for on /profile.
+// Courses (?show=courses): teachers asking to delete a big course (utils/courseSize.ts).
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { downloadSecure } from '@/components/SecureImg';
@@ -13,6 +14,10 @@ type Req = {
   cv_name: string | null; has_cv: boolean; decided_by_name: string | null;
 };
 type NotSent = { id: string; name: string; email: string; created_at: string };
+type CourseDel = {
+  id: string; code: string; name: string; semester: string | null; delete_requested_at: string; delete_reason: string | null;
+  teacher_name: string; teacher_email: string; students: number; exams: number; attempts: number;
+};
 type Change = {
   id: string; name: string; email: string; role: string; pending_email: string | null; pw: boolean;
   change_requested_at: string | null; delete_requested_at: string | null; courses: number; attempts: number;
@@ -20,12 +25,13 @@ type Change = {
 const when = (s: string | null) => (s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 function Approvals() {
-  const first = useSearchParams().get('show') === 'changes' ? 'changes' : 'pending';
-  const [data, setData] = useState<{ verifications: Req[]; notSent: NotSent[]; changes: Change[] } | null>(null);
+  const asked = useSearchParams().get('show');
+  const first = asked === 'changes' || asked === 'courses' ? asked : 'pending';
+  const [data, setData] = useState<{ verifications: Req[]; notSent: NotSent[]; changes: Change[]; courseDeletes: CourseDel[] } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [show, setShow] = useState<'pending' | 'decided' | 'changes'>(first);
+  const [show, setShow] = useState<'pending' | 'decided' | 'changes' | 'courses'>(first);
 
   const load = useCallback(async () => {
     const r = await fetch('/api/admin/approvals', { cache: 'no-store' }).catch(() => null);
@@ -78,21 +84,44 @@ function Approvals() {
     load();
   }
 
+  // a big course its teacher asked to delete: keep it (the teacher is told why), or delete it
+  async function courseDecide(c: CourseDel, action: 'approve' | 'reject') {
+    setNotice(null);
+    let r: Response | null; let d: any;
+    if (action === 'reject') {
+      const reason = prompt(`Why keep ${c.code} – ${c.name}? The teacher sees this (you can leave it empty).`);
+      if (reason === null) return;
+      setBusy('course' + c.id);
+      r = await fetch('/api/admin/approvals', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ courseId: c.id, action, reason }) }).catch(() => null);
+    } else {
+      if (!confirm(`Delete ${c.code} – ${c.name} for good?\n\n${c.students} students, ${c.exams} exams and ${c.attempts} exam attempts (answers, grades, evidence) are deleted with it. This cannot be undone.`)) return;
+      setBusy('course' + c.id);
+      r = await fetch(`/api/teacher/courses/${encodeURIComponent(c.id)}?force=1`, { method: 'DELETE' }).catch(() => null);
+    }
+    d = r ? await r.json().catch(() => ({})) : {};
+    setBusy(null);
+    setNotice(r?.ok ? { ok: true, text: action === 'reject' ? `${c.code} is kept; the teacher was told.` : `${c.code} is deleted; the teacher was told.` } : { ok: false, text: d.error ?? 'Not saved' });
+    load();
+  }
+
   if (error) return <main className="page"><p className="text-red-400">{error}</p></main>;
   if (!data) return <main className="page"><p className="text-slate-400">Loading…</p></main>;
   const pending = data.verifications.filter((v) => v.status === 'pending');
   const decided = data.verifications.filter((v) => v.status !== 'pending');
   const list = show === 'pending' ? pending : decided;
   const changes = data.changes ?? [];
+  const courseDeletes = data.courseDeletes ?? [];
 
   return (
     <main className="page max-w-4xl">
       <h1 className="page-title">Approvals</h1>
-      <p className="page-sub">{show === 'changes'
+      <p className="page-sub">{show === 'courses'
+        ? 'Teachers asking to delete a course with students or results. Nothing is deleted until you approve.'
+        : show === 'changes'
         ? 'People asking for a new email or password, or to delete their account. Nothing changes until you approve.'
         : 'A teacher can use WASABI only after you approve them. Open their CV, then approve, or reject with a reason they can act on.'}</p>
 
-      <div className="seg-tabs mt-5" role="tablist" style={{ '--at': show === 'pending' ? 0 : show === 'decided' ? 1 : 2 } as React.CSSProperties}>
+      <div className="seg-tabs seg-tabs-4 mt-5" role="tablist" style={{ '--at': ['pending', 'decided', 'changes', 'courses'].indexOf(show) } as React.CSSProperties}>
         <span className="seg-tabs-pill" aria-hidden />
         <button role="tab" aria-selected={show === 'pending'} onClick={() => setShow('pending')} className="seg-tab">
           Waiting <span className={pending.length ? 'seg-tab-count' : 'seg-tab-num'} style={pending.length ? { background: '#f59e0b', color: '#1c1917' } : undefined}>{pending.length}</span>
@@ -101,12 +130,45 @@ function Approvals() {
           Decided <span className="seg-tab-num">{decided.length}</span>
         </button>
         <button role="tab" aria-selected={show === 'changes'} onClick={() => setShow('changes')} className="seg-tab">
-          Account changes <span className={changes.length ? 'seg-tab-count' : 'seg-tab-num'} style={changes.length ? { background: '#f59e0b', color: '#1c1917' } : undefined}>{changes.length}</span>
+          Accounts <span className={changes.length ? 'seg-tab-count' : 'seg-tab-num'} style={changes.length ? { background: '#f59e0b', color: '#1c1917' } : undefined}>{changes.length}</span>
+        </button>
+        <button role="tab" aria-selected={show === 'courses'} onClick={() => setShow('courses')} className="seg-tab">
+          Courses <span className={courseDeletes.length ? 'seg-tab-count' : 'seg-tab-num'} style={courseDeletes.length ? { background: '#f59e0b', color: '#1c1917' } : undefined}>{courseDeletes.length}</span>
         </button>
       </div>
       {notice && <p className={`mt-4 rounded-lg border px-3 py-2 text-sm ${notice.ok ? 'border-green-600/50 text-green-300' : 'border-red-500/50 text-red-300'}`}>{notice.ok ? '✓ ' : ''}{notice.text}</p>}
 
-      {show === 'changes' ? (changes.length === 0 ? (
+      {show === 'courses' ? (courseDeletes.length === 0 ? (
+        <div className="empty-state mt-5">
+          <span className="empty-state-icon" aria-hidden>✓</span>
+          <p className="font-semibold text-slate-200">No course is waiting to be deleted</p>
+          <p className="mt-1 text-sm text-slate-400">New requests also show in your 🔔.</p>
+        </div>
+      ) : (
+        <ul className="mt-5 space-y-3">
+          {courseDeletes.map((c) => (
+            <li key={c.id} className="verify-card verify-no">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <span className="min-w-0">
+                  <a href={`/teacher/courses/${c.id}`} className="block text-lg font-bold text-white hover:text-blue-300">{c.code} – {c.name}</a>
+                  <span className="block text-sm text-slate-400">{c.teacher_name} · {c.teacher_email}</span>
+                  <span className="block text-xs text-slate-500">Asked {when(c.delete_requested_at)}{c.semester ? ` · term ${c.semester}` : ''}</span>
+                </span>
+                <span className="flex flex-wrap gap-1.5 text-xs">
+                  <span className="badge">{c.students} students</span>
+                  <span className="badge">{c.exams} exams</span>
+                  <span className={`badge ${c.attempts ? 'badge-warn' : ''}`}>{c.attempts} attempts</span>
+                </span>
+              </div>
+              {c.delete_reason && <p className="mt-2 rounded-lg border px-3 py-2 text-sm text-slate-200" style={{ background: 'var(--surface-2)' }}>“{c.delete_reason}”</p>}
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
+                <button disabled={busy === 'course' + c.id} onClick={() => courseDecide(c, 'reject')} className="btn">Keep the course…</button>
+                <button disabled={busy === 'course' + c.id} onClick={() => courseDecide(c, 'approve')} className="btn btn-danger">Delete course</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )) : show === 'changes' ? (changes.length === 0 ? (
         <div className="empty-state mt-5">
           <span className="empty-state-icon" aria-hidden>✓</span>
           <p className="font-semibold text-slate-200">No account changes waiting</p>
@@ -199,7 +261,7 @@ function Approvals() {
         </ul>
       )}
 
-      {show !== 'changes' && data.notSent.length > 0 && (
+      {(show === 'pending' || show === 'decided') && data.notSent.length > 0 && (
         <details className="ev-fold mt-6">
           <summary>Teachers who have not sent a request yet <span className="ev-fold-n">{data.notSent.length}</span></summary>
           <ul className="mt-2 divide-y text-sm">

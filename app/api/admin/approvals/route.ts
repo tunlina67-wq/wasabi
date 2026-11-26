@@ -4,6 +4,8 @@
 //   PATCH { id: userId, action: 'approve' | 'reject', reason? } → decide a teacher (a rejection needs a reason)
 //         { id: userId, what: 'email' | 'password' | 'delete', action: 'approve' | 'reject', reason? } → an account change.
 //         (Approving a deletion is DELETE /api/admin/users/[id]: it checks what the account still owns.)
+//         { courseId, action: 'reject', reason? } → keep a course its teacher asked to delete. (Approving it is DELETE
+//         /api/teacher/courses/[id]?force=1, which deletes it and tells the teacher.)
 // The teacher is told on their bell and by email. The CV / certificate: GET /api/admin/verifications/[userId]/certificate.
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
@@ -44,9 +46,18 @@ export async function GET(req: NextRequest) {
               (SELECT COUNT(*) FROM exam_attempts a WHERE a.student_id = users.id) AS attempts
          FROM users WHERE pending_email IS NOT NULL OR pending_password_hash IS NOT NULL OR delete_requested_at IS NOT NULL
         ORDER BY COALESCE(delete_requested_at, change_requested_at) LIMIT 200`);
+    // teachers asking to delete a big course
+    const [courseDeletes]: any = await conn.execute(
+      `SELECT c.id, c.code, c.name, c.semester, c.delete_requested_at, c.delete_reason, u.name AS teacher_name, u.email AS teacher_email,
+              (SELECT COUNT(*) FROM course_students cs WHERE cs.course_id = c.id) AS students,
+              (SELECT COUNT(*) FROM exams e WHERE e.course_id = c.id) AS exams,
+              (SELECT COUNT(*) FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE e.course_id = c.id) AS attempts
+         FROM courses c JOIN users u ON u.id = c.teacher_id
+        WHERE c.delete_requested_at IS NOT NULL ORDER BY c.delete_requested_at LIMIT 200`);
     return NextResponse.json({
       verifications: verifications.map((v: any) => ({ ...v, has_cert: !!Number(v.has_cert), has_cv: !!Number(v.has_cv) })),
       notSent,
+      courseDeletes: courseDeletes.map((c: any) => ({ ...c, students: Number(c.students), exams: Number(c.exams), attempts: Number(c.attempts) })),
       changes: changes.map((c: any) => ({ ...c, pw: !!Number(c.pw), courses: Number(c.courses), attempts: Number(c.attempts) })),
     }, { headers: { 'Cache-Control': 'no-store' } });
   } finally {
@@ -63,6 +74,7 @@ export async function PATCH(req: NextRequest) {
   const id = String(body.id ?? '');
   if (body.action !== 'approve' && body.action !== 'reject') return bad('Unknown action');
   if (body.what) return accountChange(session, id, body.what, body.action, reason);
+  if (body.courseId) return courseDelete(session, String(body.courseId), body.action, reason);
   if (body.action === 'reject' && !reason) return bad('Write a reason, so the teacher knows what to fix');
 
   const conn = await getConnection();
@@ -139,6 +151,28 @@ Your new password is active now. Use it next time you log in.` });
     await audit(conn, { id: admin.id, role: 'admin' }, `account_${what}_${action}`, { type: 'user', id }, { email: u.email, to: what === 'email' ? u.pending_email : undefined, reason });
     if (action === 'approve') revokeUserSessions(id); // they log in again with the new email / password
     for (const m of mails) runInBackground(() => sendMail(m), 'approvals: change email failed');
+    return NextResponse.json({ ok: true });
+  } finally {
+    await conn.end();
+  }
+}
+
+// a teacher asked to delete a big course: rejecting keeps it (the teacher is told why). Approving is the course's DELETE.
+async function courseDelete(session: { id: string; role: string }, courseId: string, action: string, reason: string | null) {
+  if (action !== 'reject') return bad('Approve a course deletion with Delete course', 400);
+  const conn = await getConnection();
+  try {
+    const auth = await requireAdmin(session, conn);
+    if ('error' in auth) return auth.error;
+    const [[c]]: any = await conn.execute(`SELECT id, code, name, teacher_id, delete_requested_at FROM courses WHERE id = ?`, [courseId]);
+    if (!c) return bad('Course not found', 404);
+    if (!c.delete_requested_at) return bad('There is no such request waiting', 409);
+    await conn.execute(`UPDATE courses SET delete_requested_at = NULL, delete_reason = NULL WHERE id = ?`, [courseId]);
+    await notify(conn, c.teacher_id, {
+      type: 'course_delete_no', title: `Course ${c.code} was not deleted`,
+      body: reason ? `The admin wrote: ${reason}` : 'A platform admin kept the course. You can ask again from Edit course.', link: `/teacher/courses/${courseId}?tab=settings`,
+    }).catch(() => {});
+    await audit(conn, { id: auth.user.id, role: 'admin' }, 'course_delete_rejected', { type: 'course', id: courseId }, { code: c.code, name: c.name, reason });
     return NextResponse.json({ ok: true });
   } finally {
     await conn.end();
