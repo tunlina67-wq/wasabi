@@ -107,9 +107,26 @@ export default function TakeExam() {
     phone: Boolean(rules?.phoneDetection),
     covered: Boolean(rules?.requireCamera),
     idle: Boolean(rules?.faceDetection),
+    multiple: Boolean(rules?.multipleFaces),
   }, cam.state === 'on' && running, snaps.reportWithEvidence);
   const voice = useVoiceWatch(cam.stream, Boolean(rules?.voiceDetection) && running, monitor.report);
   const net = useConnection(id, running, paper?.student.email);
+
+  // a warning from the teacher or a proctor (live view → Warn): checked every 8 s, shown until "I understand"
+  const [teacherMsg, setTeacherMsg] = useState<{ id: number; message: string } | null>(null);
+  useEffect(() => {
+    if (!running) return;
+    let stop = false;
+    const check = () => fetch(`/api/student/exams/${id}/message`, { cache: 'no-store' }).then((r) => r.json())
+      .then((d) => { if (!stop && d?.warning) setTeacherMsg((m) => (m?.id === d.warning.id ? m : d.warning)); }).catch(() => {});
+    check();
+    const t = setInterval(check, 8000);
+    return () => { stop = true; clearInterval(t); };
+  }, [id, running]);
+  function readTeacherMsg() {
+    const m = teacherMsg; setTeacherMsg(null);
+    if (m) fetch(`/api/student/exams/${id}/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id }) }).catch(() => {});
+  }
 
   function followGoTo(d: any) {
     if (d.goTo === 'ready') { router.replace(`/student/exams/${id}`); return true; }
@@ -464,6 +481,17 @@ export default function TakeExam() {
       {net.backOnline && (
         <div className="fixed inset-x-0 bottom-0 z-[58] bg-green-600 p-3 pr-48 text-sm font-semibold text-white">
           ✔ Back online. Your answers are being sent.
+        </div>
+      )}
+
+      {teacherMsg && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4" role="alertdialog" aria-labelledby="tw-title">
+          <div className="w-full max-w-md rounded-2xl border-2 border-amber-400 p-6 text-center shadow-2xl" style={{ background: 'var(--surface)' }}>
+            <p id="tw-title" className="text-lg font-bold text-amber-300">⚠ Warning from your teacher</p>
+            <p className="mt-3 whitespace-pre-wrap text-base text-slate-100">{teacherMsg.message}</p>
+            <p className="mt-3 text-xs text-slate-400">This warning is recorded. Your exam continues: your time keeps running.</p>
+            <button onClick={readTeacherMsg} className="auth-button mt-5 w-full">I understand</button>
+          </div>
         </div>
       )}
 

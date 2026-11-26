@@ -78,6 +78,8 @@ export default function ExamEditor() {
   const [pageTab, setPageTab] = useState<'questions' | 'settings' | 'details'>('questions');
   const [settingsPart, setSettingsPart] = useState('General');
   const [notice, setNotice] = useState('');
+  // Save settings: 'saving' while it goes, then 'saved' for a few seconds (shown on the button and as a pop-up)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [askProctors, setAskProctors] = useState<string | null>(null); // after publishing: offer proctor links (optional)
   const [delQ, setDelQ] = useState<Question | null>(null); // the question in the delete dialog
   const [deleting, setDeleting] = useState(false);
@@ -402,7 +404,7 @@ export default function ExamEditor() {
   }
 
   async function saveSettings() {
-    setError('');
+    setError(''); setSaveState('saving');
     const res = await fetch(`/api/teacher/exams/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -412,10 +414,15 @@ export default function ExamEditor() {
         // only when the course stays the same: sections belong to a course
         ...(sCourse === exam?.course?.id ? { sectionIds: sSections } : {}),
       } }),
-    });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error ?? 'Could not save settings'); return; }
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok) {
+      setError(data.error ?? (res ? 'Could not save settings' : 'Could not reach the server'));
+      setSaveState('failed'); setTimeout(() => setSaveState((v) => (v === 'failed' ? 'idle' : v)), 4000);
+      return;
+    }
     setNotice(data.note ? `Settings saved. ${data.note}` : 'Settings saved.');
+    setSaveState('saved'); setTimeout(() => setSaveState((v) => (v === 'saved' ? 'idle' : v)), 3500);
     load();
   }
 
@@ -1117,7 +1124,8 @@ Answer: Bangkok, Krung Thep
                         className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${offNote ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'} ${!offNote && sRules[r.key] ? 'border-blue-500/60 bg-blue-500/5 text-slate-100' : 'text-slate-300'}`}>
                         <input type="checkbox" className="mt-0.5" disabled={!!offNote} checked={!offNote && sRules[r.key]}
                           onChange={(e) => setSRules({ ...sRules, [r.key]: e.target.checked })} />
-                        <span>{r.label}{offNote && <span className="ml-1 text-xs text-slate-500">({offNote})</span>}</span>
+                        <span>{r.label}{offNote && <span className="ml-1 text-xs text-slate-500">({offNote})</span>}
+                          {r.note && !offNote && <span className="rule-note">💡 {r.note}</span>}</span>
                       </label>
                     );
                   })}
@@ -1173,8 +1181,14 @@ Answer: Bangkok, Krung Thep
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3" style={{ background: 'var(--surface-2)' }}>
             <span className="text-xs text-slate-400">Changes in every part are saved together.</span>
-            <button type="button" onClick={saveSettings} className="auth-button mt-0 w-auto px-6">Save settings</button>
+            <span className="flex items-center gap-3">
+              {saveState === 'saved' && <span className="save-ok" role="status">✓ Saved</span>}
+              {saveState === 'failed' && <span className="text-sm font-semibold text-red-400" role="alert">✕ Not saved</span>}
+              <button type="button" onClick={saveSettings} disabled={saveState === 'saving'} className="auth-button mt-0 w-auto px-6">
+                {saveState === 'saving' ? 'Saving…' : 'Save settings'}</button>
+            </span>
           </div>
+          {saveState === 'saved' && <div className="save-toast" role="status">✓ Settings saved</div>}
         </section>
       ) : (
         <section className="card text-sm">

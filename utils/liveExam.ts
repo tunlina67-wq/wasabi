@@ -6,6 +6,11 @@ import { examTimes, getExamCode, logEvent, newCode, LATE_CODE_MIN, MAX_CODE_FAIL
 import { finalizeAttempt } from '@/utils/grading';
 import { enforceRejoinLimit, rejoinLimitFor } from '@/utils/rejoin';
 import { knownNameSql } from '@/utils/knownName';
+import { labelOf } from '@/utils/violationReport';
+
+// what a student's warnings / serious events were, by kind: shown when the teacher or a proctor taps the count
+export type LiveAlert = { type: string; label: string; level: 'warning' | 'serious'; count: number; times: string[] };
+const NEVER_SERIOUS = new Set(['select_blocked', 'focus_lost']); // stored as serious by older versions: now warnings
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const ONLINE_SECONDS = 45; // seen within this long = online (the student page checks in every 15 s)
@@ -35,7 +40,11 @@ export async function liveState(conn: any, exam: LiveExam, now: Date, onlySectio
             (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.level = 'serious') AS serious,
             -- lost the connection / opened another browser and must get a reconnect code
             (SELECT MAX(ev.created_at) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.type = 'reconnect_needed') AS reconnect_asked,
-            (SELECT MAX(ev.created_at) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.type IN ('reconnected', 'resumed_other_browser')) AS reconnect_done
+            (SELECT MAX(ev.created_at) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.type IN ('reconnected', 'resumed_other_browser', 'device_changed')) AS reconnect_done,
+            -- one device per student: another device of this account tried to open it / took over
+            (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.type = 'second_device') AS second_device,
+            (SELECT MAX(ev.created_at) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.type = 'second_device') AS second_device_at,
+            (SELECT COUNT(*) FROM exam_events ev WHERE ev.attempt_id = a.id AND ev.type = 'device_changed') AS device_changed
        FROM course_students cs
        JOIN users u ON u.id = cs.student_id
        LEFT JOIN exam_attempts a ON a.exam_id = ? AND a.student_id = u.id
@@ -64,6 +73,37 @@ export async function liveState(conn: any, exam: LiveExam, now: Date, onlySectio
   const lockOf = new Map<string, any>(locks.map((l: any) => [l.student_id,
     { id: l.id, status: l.status, reason: l.reason, lockedAt: l.locked_at, snapshotId: l.snapshot_id, rejoin: Number(l.exits), maxRejoins: rejoinLimitFor(exam.mode) }]));
 
+  // every warning and serious event of this exam, grouped per student and kind (newest first)
+  const [evs]: any = await conn.execute(
+    `SELECT a.student_id, ev.type, ev.level, ev.created_at FROM exam_events ev JOIN exam_attempts a ON a.id = ev.attempt_id
+      WHERE a.exam_id = ? AND ev.level IN ('warning', 'serious') ORDER BY ev.id DESC`, [exam.id]);
+  const alertsOf = new Map<string, Map<string, LiveAlert>>();
+  for (const e of evs) {
+    const level: 'warning' | 'serious' = e.level === 'serious' && !NEVER_SERIOUS.has(e.type) ? 'serious' : 'warning';
+    const per = alertsOf.get(e.student_id) ?? new Map<string, LiveAlert>();
+    alertsOf.set(e.student_id, per);
+    const key = `${level}:${e.type}`;
+    const a: LiveAlert = per.get(key) ?? { type: e.type, label: labelOf(e.type), level, count: 0, times: [] };
+    a.count++;
+    if (a.times.length < 5) a.times.push(new Date(e.created_at).toISOString());
+    per.set(key, a);
+  }
+  // the latest warning sent by the teacher / a proctor, and whether the student has read it
+  const [tw]: any = await conn.execute(
+    `SELECT a.student_id, ev.details, ev.created_at,
+            EXISTS (SELECT 1 FROM exam_events s WHERE s.attempt_id = ev.attempt_id AND s.type = 'teacher_warning_seen' AND s.id > ev.id) AS seen
+       FROM exam_events ev JOIN exam_attempts a ON a.id = ev.attempt_id
+      WHERE a.exam_id = ? AND ev.type = 'teacher_warning' ORDER BY ev.id DESC`, [exam.id]);
+  const warnedOf = new Map<string, { message: string; at: string; seen: boolean }>();
+  for (const w of tw) {
+    if (warnedOf.has(w.student_id)) continue;
+    let d: any = w.details; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
+    warnedOf.set(w.student_id, { message: String(d?.message ?? ''), at: new Date(w.created_at).toISOString(), seen: !!Number(w.seen) });
+  }
+  // serious first, then the most recent
+  const alerts = (id: string) => [...(alertsOf.get(id)?.values() ?? [])]
+    .sort((x, y) => Number(y.level === 'serious') - Number(x.level === 'serious') || y.times[0].localeCompare(x.times[0]));
+
   return {
     now: now.toISOString(),
     exam: { id: exam.id, title: exam.title, status: exam.status, mode: exam.mode },
@@ -76,8 +116,14 @@ export async function liveState(conn: any, exam: LiveExam, now: Date, onlySectio
       startedAt: s.started_at, submittedAt: s.submitted_at,
       online: Boolean(s.last_seen_at && now.getTime() - new Date(s.last_seen_at).getTime() < ONLINE_SECONDS * 1000),
       lockedOut: Number(s.code_fails ?? 0) >= MAX_CODE_FAILS,
-      warnings: Number(s.warnings ?? 0), serious: Number(s.serious ?? 0),
+      // counted the same way as the list below (old "serious" text selection / focus loss count as warnings)
+      warnings: alerts(s.id).filter((a) => a.level === 'warning').reduce((n, a) => n + a.count, 0),
+      serious: alerts(s.id).filter((a) => a.level === 'serious').reduce((n, a) => n + a.count, 0),
+      alerts: alerts(s.id),
+      lastWarning: warnedOf.get(s.id) ?? null,
       banReason: s.ban_reason,
+      secondDevice: Number(s.second_device ?? 0), secondDeviceAt: s.second_device_at ?? null,
+      deviceChanged: Number(s.device_changed ?? 0),
       code: codeOf.get(s.id) ?? null,
       lock: lockOf.get(s.id) ?? null,
       // asked for a reconnect code (lost connection / another browser) and has not come back yet
@@ -87,8 +133,8 @@ export async function liveState(conn: any, exam: LiveExam, now: Date, onlySectio
   };
 }
 
-export type LiveAction = 'allow_late' | 'reconnect_code' | 'ban' | 'unban' | 'unlock' | 'reset_fails';
-export const PROCTOR_ACTIONS: LiveAction[] = ['allow_late', 'reconnect_code', 'unlock', 'reset_fails'];
+export type LiveAction = 'allow_late' | 'reconnect_code' | 'ban' | 'unban' | 'unlock' | 'reset_fails' | 'warn';
+export const PROCTOR_ACTIONS: LiveAction[] = ['allow_late', 'reconnect_code', 'unlock', 'reset_fails', 'warn'];
 
 export async function liveAction(conn: any, exam: LiveExam, studentId: string, body: any, actor: Actor, allowed: LiveAction[]) {
   if (!allowed.includes(body.action)) return bad('Unknown action');
@@ -169,6 +215,15 @@ export async function liveAction(conn: any, exam: LiveExam, studentId: string, b
         [approve ? 'approved' : 'denied', now, actor.userId, l[0].id]);
       await logEvent(conn, attempt.id, approve ? 'pause_approved' : 'pause_denied', approve ? 'note' : 'serious', by);
       if (!approve) await finalizeAttempt(conn, attempt, now, true); // denied: the exam ends with what was saved
+      return NextResponse.json({ ok: true });
+    }
+
+    // a warning the teacher / proctor is sure about: shown on the student's screen, recorded as a warning
+    case 'warn': {
+      if (!['ready', 'late_waiting', 'in_progress'].includes(attempt.status)) return bad('This student is not in the exam', 409);
+      const message = String(body.message ?? '').trim().slice(0, 300);
+      if (!message) return bad('Write the warning');
+      await logEvent(conn, attempt.id, 'teacher_warning', 'warning', { ...by, message });
       return NextResponse.json({ ok: true });
     }
 

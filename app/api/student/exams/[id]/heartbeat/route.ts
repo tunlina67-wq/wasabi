@@ -18,12 +18,14 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
   if (req.nextUrl.searchParams.get('seen') === '1') {
     const { id } = await params;
-    try {
+    const token = req.cookies.get(sessionCookie(id))?.value;
+    // only the device holding this exam's key counts (a second device of the same account must not look "online")
+    if (token) try {
       const conn = await getConnection();
       try {
         await conn.execute(
-          `UPDATE exam_attempts SET last_seen_at = ? WHERE exam_id = ? AND student_id = ? AND status = 'in_progress'`,
-          [now, id, user.id]);
+          `UPDATE exam_attempts SET last_seen_at = ? WHERE exam_id = ? AND student_id = ? AND status = 'in_progress' AND session_token = ?`,
+          [now, id, user.id, hashToken(token)]);
       } finally { await conn.end(); }
     } catch { /* a database hiccup is not a lost connection: the ping still answers */ }
   }

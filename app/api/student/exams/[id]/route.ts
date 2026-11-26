@@ -9,6 +9,12 @@
 //                                        (no waiting room, no code, no waiting for the start time). Testing only.
 //   POST { action: 'practice_start' }  → practice only: end the waiting time now
 //   POST { action: 'practice_restart' }→ practice only: delete my practice attempt and start again
+//
+// ONE DEVICE PER STUDENT: the first browser that joins the waiting room (or asks to enter late, or starts) gets this
+// exam's device key (a cookie; its hash is exam_attempts.session_token). Another device of the same account is
+// refused while the first is still there (seen in the last DEVICE_GONE_SECONDS), and the teacher sees a SERIOUS
+// "second_device" event. If the first device has gone quiet (laptop died), the new one may take over: a
+// "device_changed" warning (or, when the exam asks for it, a reconnect code from the teacher).
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
@@ -66,6 +72,13 @@ async function idPhotos(conn: any, attemptId: string) {
   return { join: got.includes('id_join'), entry: got.includes('id_entry') };
 }
 
+function setDeviceCookie(res: NextResponse, examId: string, token: string) {
+  res.cookies.set(sessionCookie(examId), token, {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 12,
+  });
+  return res;
+}
+
 // Gives this browser a fresh secret. Only the browser holding it can continue the attempt.
 async function startSession(conn: any, attemptId: string, examId: string, now: Date, body: object) {
   const token = newToken();
@@ -73,11 +86,38 @@ async function startSession(conn: any, attemptId: string, examId: string, now: D
     `UPDATE exam_attempts SET status = 'in_progress', started_at = COALESCE(started_at, ?),
             session_token = ?, code_fails = 0, last_seen_at = ? WHERE id = ?`,
     [now, hashToken(token), now, attemptId]);
-  const res = NextResponse.json(body);
-  res.cookies.set(sessionCookie(examId), token, {
-    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 12,
-  });
-  return res;
+  return setDeviceCookie(NextResponse.json(body), examId, token);
+}
+
+// ---- one device per student ----
+const DEVICE_GONE_SECONDS = 90; // the device with the key checks in every 10-15 s (a hidden tab ~1 a minute); quiet this long = gone
+type DeviceState = 'same' | 'free' | 'gone' | 'busy';
+// same: this browser has the key · free: nobody has it yet · gone: another device has it but went quiet · busy: another device is here now
+function deviceState(attempt: any, req: NextRequest, examId: string, now: Date): DeviceState {
+  if (!attempt?.session_token) return 'free';
+  const token = req.cookies.get(sessionCookie(examId))?.value;
+  if (token && hashToken(token) === attempt.session_token) return 'same';
+  const seen = attempt.last_seen_at ? new Date(attempt.last_seen_at).getTime() : 0;
+  return now.getTime() - seen > DEVICE_GONE_SECONDS * 1000 ? 'gone' : 'busy';
+}
+const deviceKind = (req: NextRequest) => (looksLikePhone(req) ? 'phone or tablet' : 'computer');
+// this browser gets the key (the status stays as it is); a device that took over from a quiet one is a warning
+async function bindDevice(conn: any, attemptId: string, examId: string, now: Date, res: NextResponse, req: NextRequest, changed: boolean) {
+  const token = newToken();
+  await conn.execute('UPDATE exam_attempts SET session_token = ?, last_seen_at = ? WHERE id = ?', [hashToken(token), now, attemptId]);
+  if (changed) await logEvent(conn, attemptId, 'device_changed', 'warning', { device: deviceKind(req) });
+  return setDeviceCookie(res, examId, token);
+}
+// another device of this account while the first one is still here: refused, and the teacher sees it (at most once a minute)
+async function refuseSecondDevice(conn: any, attemptId: string, req: NextRequest, action: string) {
+  const [recent]: any = await conn.execute(
+    `SELECT 1 FROM exam_events WHERE attempt_id = ? AND type = 'second_device' AND created_at > ? LIMIT 1`,
+    [attemptId, new Date(Date.now() - 60_000)]);
+  if (!recent.length) await logEvent(conn, attemptId, 'second_device', 'serious', { device: deviceKind(req), action });
+  return NextResponse.json({
+    error: 'This exam is already open on another device with your account. Only one device can take it: close this one. If your other device stopped working, wait 2 minutes and try again, or ask your teacher.',
+    otherDevice: true,
+  }, { status: 409 });
 }
 
 export async function GET(req: NextRequest, { params }: Ctx) {
@@ -96,10 +136,15 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const exam = applyPractice(found, attempt, now);
     const t = examTimes(exam);
 
-    if (attempt) await conn.execute('UPDATE exam_attempts SET last_seen_at = ? WHERE id = ?', [now, attempt.id]);
-
-    const token = req.cookies.get(sessionCookie(id))?.value;
-    const sameBrowser = Boolean(attempt?.session_token && token && hashToken(token) === attempt.session_token);
+    // one device per student: only the device with the key counts as "still here"
+    const device = deviceState(attempt, req, id, now);
+    if (attempt && device === 'busy' && attempt.status !== 'submitted' && attempt.status !== 'banned') {
+      await refuseSecondDevice(conn, attempt.id, req, 'open');
+    }
+    if (attempt && (device === 'same' || device === 'free')) await conn.execute('UPDATE exam_attempts SET last_seen_at = ? WHERE id = ?', [now, attempt.id]);
+    const sameBrowser = device === 'same';
+    // joined before keys existed (no key yet): the first device that looks gets it
+    const bindHere = attempt && device === 'free' && (attempt.status === 'ready' || attempt.status === 'late_waiting');
 
     let lateAllowed = false;
     if (attempt?.status === 'late_waiting') {
@@ -116,7 +161,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     }
 
     const r = exam.rules;
-    return NextResponse.json({
+    const res = NextResponse.json({
       now: now.toISOString(),
       exam: {
         id: exam.id, title: exam.title, description: exam.description,
@@ -155,10 +200,12 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       },
       idPhotos: attempt ? await idPhotos(conn, attempt.id) : { join: false, entry: false },
       sameBrowser,
+      otherDevice: device === 'busy' && attempt?.status !== 'submitted' && attempt?.status !== 'banned',
       lateAllowed,
       masterToken: await hasMasterToken(conn, user.id), // the owner's test student: may enter at once
       practiceCode,
     });
+    return bindHere ? await bindDevice(conn, attempt.id, id, now, res, req, false) : res;
   } finally {
     await conn.end();
   }
@@ -201,10 +248,19 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       return bad(`You have been removed from this exam${attempt.ban_reason ? `: ${attempt.ban_reason}` : ''}`, 403);
     if (attempt?.status === 'submitted') return bad('You have already submitted this exam', 409);
 
+    // one device per student: another device is here now → refused (a reconnect code from the teacher may still move it)
+    const device = deviceState(attempt, req, id, now);
+    const reconnecting = body.action === 'enter' && attempt?.status === 'in_progress';
+    if (attempt && device === 'busy' && !reconnecting && body.action !== 'practice_restart') {
+      return await refuseSecondDevice(conn, attempt.id, req, String(body.action ?? ''));
+    }
+    const moved = device === 'gone'; // took over from a device that went quiet
+
     // ---- MASTER TOKEN: the owner's test student enters now (testing the real exam without waiting or a code) ----
     if (body.action === 'master_enter') {
       if (!(await hasMasterToken(conn, user.id))) return bad('Not allowed', 403);
-      if (attempt?.status === 'in_progress') return NextResponse.json({ ok: true });
+      if (attempt?.status === 'in_progress' && device === 'same') return NextResponse.json({ ok: true });
+      if (moved && attempt) await logEvent(conn, attempt.id, 'device_changed', 'warning', { device: deviceKind(req) });
       let attemptId = attempt?.id;
       if (!attemptId) {
         attemptId = crypto.randomUUID();
@@ -226,7 +282,16 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     if (body.action === 'start') {
       if (exam.mode !== 'light' || exam.is_practice) return bad('This exam starts from the waiting room with the exam code', 409);
       if (now < t.start) return bad('The exam has not started yet', 409);
-      if (attempt?.status === 'in_progress') return NextResponse.json({ ok: true });
+      if (attempt?.status === 'in_progress' && device === 'same') return NextResponse.json({ ok: true });
+      if (attempt?.status === 'in_progress') {
+        // another (quiet) device had it: take over, the teacher sees a warning (or needs to give a reconnect code)
+        if (exam.rules.reconnectCode) {
+          await logEvent(conn, attempt.id, 'reconnect_needed', 'note');
+          return bad('You opened the exam on a different device. Ask your teacher for a reconnect code.', 403);
+        }
+        await logEvent(conn, attempt.id, 'device_changed', 'warning', { device: deviceKind(req) });
+        return await startSession(conn, attempt.id, id, now, { ok: true });
+      }
       if (exam.rules.honestyPledge && body.pledge !== true) return bad('Tick the honesty statement first');
       let attemptId = attempt?.id;
       if (!attemptId) {
@@ -236,6 +301,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
           [attemptId, id, user.id, now, now]);
       }
       if (exam.rules.honestyPledge) await logEvent(conn, attemptId, 'honesty_pledge', 'note');
+      if (moved) await logEvent(conn, attemptId, 'device_changed', 'warning', { device: deviceKind(req) });
       await logEvent(conn, attemptId, 'entered', 'note', { via: 'light_start' });
       return await startSession(conn, attemptId, id, now, { ok: true });
     }
@@ -244,13 +310,16 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     if (body.action === 'join') {
       if (now < t.readyOpens) return bad('The waiting room opens 30 minutes before the start', 409);
       if (now >= t.start) return bad('The exam has already started. Use "Ask to enter" instead.', 409);
-      if (attempt) return NextResponse.json({ ok: true });
+      if (attempt) {
+        if (device === 'same') return NextResponse.json({ ok: true });
+        return await bindDevice(conn, attempt.id, id, now, NextResponse.json({ ok: true }), req, moved);
+      }
       const attemptId = crypto.randomUUID();
       await conn.execute(
         `INSERT INTO exam_attempts (id, exam_id, student_id, status, joined_ready_at, last_seen_at)
          VALUES (?, ?, ?, 'ready', ?, ?)`, [attemptId, id, user.id, now, now]);
       await logEvent(conn, attemptId, 'joined_ready');
-      return NextResponse.json({ ok: true });
+      return await bindDevice(conn, attemptId, id, now, NextResponse.json({ ok: true }), req, false);
     }
 
     // ---- practice: end the waiting time now ----
@@ -269,7 +338,10 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       if (now < t.start) return bad('The exam has not started yet. Join the waiting room instead.', 409);
       if (!exam.rules.allowLateEntry) return bad('Late entry is not allowed for this exam. Please contact your teacher.', 403);
       if (attempt?.status === 'in_progress') return bad('You are already in the exam', 409);
-      if (attempt?.status === 'late_waiting') return NextResponse.json({ ok: true });
+      if (attempt?.status === 'late_waiting') {
+        if (device === 'same') return NextResponse.json({ ok: true });
+        return await bindDevice(conn, attempt.id, id, now, NextResponse.json({ ok: true }), req, moved);
+      }
       let attemptId = attempt?.id;
       if (!attemptId) {
         attemptId = crypto.randomUUID();
@@ -281,7 +353,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
           `UPDATE exam_attempts SET status = 'late_waiting', late_requested_at = ? WHERE id = ?`, [now, attemptId]);
       }
       await logEvent(conn, attemptId, 'late_requested');
-      return NextResponse.json({ ok: true });
+      return await bindDevice(conn, attemptId, id, now, NextResponse.json({ ok: true }), req, moved);
     }
 
     // ---- enter with a code ----
@@ -330,6 +402,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       }
 
       if (pledge) await logEvent(conn, attempt.id, 'honesty_pledge', 'note');
+      // a device other than the one in the waiting room (the first went quiet)
+      if (moved && attempt.status !== 'in_progress') await logEvent(conn, attempt.id, 'device_changed', 'warning', { device: deviceKind(req) });
       await logEvent(conn, attempt.id, attempt.status === 'in_progress' ? 'reconnected' : 'entered', 'note', { via });
       if (needsConsent) await logEvent(conn, attempt.id, 'consent_given', 'note',
         { camera: Boolean(exam.rules.requireCamera), microphone: Boolean(exam.rules.voiceDetection) });
@@ -341,11 +415,12 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       if (attempt?.status !== 'in_progress') return bad('You have not entered this exam yet', 409);
       const token = req.cookies.get(sessionCookie(id))?.value;
       if (token && hashToken(token) === attempt.session_token) return NextResponse.json({ ok: true });
+      // (another device still here: refused above.) The first device went quiet:
       if (exam.rules.reconnectCode) {
         await logEvent(conn, attempt.id, 'reconnect_needed', 'note');
         return bad('You opened the exam in a different browser. Ask your teacher for a reconnect code.', 403);
       }
-      await logEvent(conn, attempt.id, 'resumed_other_browser', 'note');
+      await logEvent(conn, attempt.id, 'device_changed', 'warning', { device: deviceKind(req) });
       return await startSession(conn, attempt.id, id, now, { ok: true });
     }
 

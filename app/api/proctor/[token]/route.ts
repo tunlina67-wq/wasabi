@@ -56,6 +56,9 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
         lateRequestedAt: s.lateRequestedAt, startedAt: s.startedAt, submittedAt: s.submittedAt,
         code: s.code, lock: s.lock && { status: s.lock.status, reason: s.lock.reason, lockedAt: s.lock.lockedAt, rejoin: s.lock.rejoin, maxRejoins: s.lock.maxRejoins },
         needsReconnect: s.needsReconnect,
+        // what happened (kind, how often, when): helpers in the room can check, e.g. a phone seen by the camera
+        warnings: s.warnings, serious: s.serious, alerts: s.alerts, lastWarning: s.lastWarning,
+        secondDeviceAt: s.secondDeviceAt, // another device of this account tried to open the exam (refused)
       })),
     });
   } finally {

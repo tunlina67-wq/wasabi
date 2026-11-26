@@ -1,6 +1,7 @@
 'use client';
 // app/teacher/exams/[id]/live/page.tsx
 
+import LiveAlerts, { WarnStudent, type LiveAlert, type LastWarning } from '@/components/LiveAlerts';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -15,7 +16,9 @@ type Student = {
   online: boolean; lockedOut: boolean; banReason: string | null;
   code: { kind: 'late' | 'reconnect'; code: string; expiresAt: string } | null;
   lock: { id: number; status: string; reason: string | null; lockedAt: string; snapshotId: number | null } | null;
-  warnings: number; serious: number;
+  warnings: number; serious: number; alerts?: LiveAlert[]; lastWarning?: LastWarning;
+  // one device per student: another device of this account tried to open the exam (refused) / took over from a quiet one
+  secondDevice?: number; secondDeviceAt?: string | null; deviceChanged?: number;
 };
 type Live = {
   now: string;
@@ -68,16 +71,17 @@ export default function LiveExam() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  async function act(action: string, s: Student, extra: object = {}) {
+  async function act(action: string, s: Student, extra: object = {}): Promise<boolean> {
     setError('');
     const res = await fetch(`/api/teacher/exams/${id}/live`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, studentId: s.id, ...extra }),
-    });
-    const d = await res.json();
-    if (!res.ok) { setError(d.error ?? 'Action failed'); return; }
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok) { setError(d.error ?? 'Action failed'); return false; }
     load();
+    return true;
   }
 
   function ban(s: Student) {
@@ -100,7 +104,9 @@ export default function LiveExam() {
     : now < at(t.deadline) ? { text: `Running · ${mmss(at(t.deadline) - now)} left`, cls: 'live-pill-run' }
     : { text: 'Finished', cls: '' };
   // needs you: asked to enter late, or paused after leaving fullscreen
-  const needsYou = (s: Student) => s.status === 'late_waiting' || (!!s.lock && s.lock.status !== 'approved') || s.lockedOut;
+  // a second device tried in the last 10 minutes: worth a look (talk to the student, or ban)
+  const recentSecond = (s: Student) => !!s.secondDeviceAt && Date.parse(data.now) - Date.parse(s.secondDeviceAt) < 10 * 60_000;
+  const needsYou = (s: Student) => s.status === 'late_waiting' || (!!s.lock && s.lock.status !== 'approved') || s.lockedOut || recentSecond(s);
   const nNeeds = data.students.filter(needsYou).length;
   const ORDER: Status[] = ['late_waiting', 'in_progress', 'ready', 'not_joined', 'submitted', 'banned'];
   const shown = data.students
@@ -197,6 +203,9 @@ export default function LiveExam() {
                 (s.status === 'late_waiting' || (s.status === 'ready' && t && now >= at(t.start)))
                   && <button key="late" onClick={() => act('allow_late', s)} className="auth-button mt-0 w-auto px-3 py-1 text-xs">{s.code ? 'New code' : 'Let in'}</button>,
                 s.lockedOut && s.status !== 'banned' && <button key="un" onClick={() => act('reset_fails', s)} className="btn px-3 py-1 text-xs">Unlock</button>,
+                // a warning the teacher is sure about (camera checks are not shown to the student by themselves)
+                ['ready', 'late_waiting', 'in_progress'].includes(s.status)
+                  && <WarnStudent key="warn" name={s.name} alerts={s.alerts} last={s.lastWarning} onSend={(message) => act('warn', s, { message })} />,
               ].filter(Boolean);
               const other = [
                 s.status === 'in_progress' && <button key="rc" onClick={() => act('reconnect_code', s)} className="btn px-3 py-1 text-xs">Reconnect code</button>,
@@ -216,9 +225,10 @@ export default function LiveExam() {
                       <span className="hidden truncate text-xs text-slate-500 sm:block">{s.email}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                         {when && <span className="text-slate-400">{when}</span>}
-                        {s.warnings > 0 && <span className="badge badge-warn">{s.warnings} warning{s.warnings === 1 ? '' : 's'}</span>}
-                        {s.serious > 0 && <span className="badge badge-bad">{s.serious} serious</span>}
+                        <LiveAlerts alerts={s.alerts} warnings={s.warnings} serious={s.serious} />
                         {s.lockedOut && <span className="badge badge-bad">too many wrong codes</span>}
+                        {!!s.secondDevice && <span className="badge badge-bad" title={`Another device with this student's account tried to open the exam and was refused${s.secondDeviceAt ? ` (last at ${time(s.secondDeviceAt)})` : ''}`}>🚨 2nd device tried{s.secondDevice > 1 ? ` ×${s.secondDevice}` : ''}</span>}
+                        {!!s.deviceChanged && <span className="badge badge-warn" title="The first device went quiet and the student continued on another one">📱 changed device{s.deviceChanged > 1 ? ` ×${s.deviceChanged}` : ''}</span>}
                         {s.code && <span className="badge font-mono">{s.code.kind} code {s.code.code} · till {time(s.code.expiresAt)}</span>}
                       </span>
                     </span>

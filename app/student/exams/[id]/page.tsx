@@ -25,6 +25,7 @@ type State = {
   } | null;
   idPhotos: { join: boolean; entry: boolean };
   sameBrowser: boolean;
+  otherDevice?: boolean; // this exam is open on another device of this account right now: this one may not join
   lateAllowed: boolean;
   practiceCode: string | null;
   masterToken?: boolean; // the owner's test student: may enter at once
@@ -178,6 +179,19 @@ export default function ReadyRoom() {
         <Link href={`/student/exams/${id}/result`} className="auth-button mt-4 inline-block px-6 py-2">See your result</Link>
       </>
     ) : <p>You have submitted this exam. Well done!</p>;
+  } else if (s.otherDevice) {
+    // one device per student: another device of this account has the exam open right now
+    body = (
+      <div className="text-left">
+        <p className="text-lg font-bold text-red-300">🚫 This exam is open on another device</p>
+        <p className="mt-2 text-sm text-slate-300">
+          Your account already joined this exam on another computer or phone. Only one device can take an exam: close the exam here and use
+          that device. Your teacher can see that a second device tried to open it.
+        </p>
+        <p className="mt-2 text-sm text-slate-400">Did that device stop working (battery, crash)? Wait 2 minutes, then press Try again, or ask your teacher.</p>
+        <button onClick={() => load()} disabled={busy} className="btn mt-4">Try again</button>
+      </div>
+    );
   } else if (ended && !(a?.status === 'in_progress' && s.exam.allowLateSubmit)) {
     body = <p>This exam has ended.</p>;
   } else if (a?.status === 'in_progress') {

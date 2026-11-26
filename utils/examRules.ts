@@ -27,6 +27,7 @@ export type Rules = {
   blockPrintSave: boolean; blockDevTools: boolean; noSpellcheck: boolean;
   detectPaste: boolean; trapWords: boolean; watermark: boolean; screenSnapshots: boolean; warnBeforeLeave: boolean;
   requireCamera: boolean; faceDetection: boolean; phoneDetection: boolean; cameraSnapshots: boolean; voiceDetection: boolean;
+  multipleFaces: boolean;          // another face next to the student (off by default: posters and reflections can look like one)
   // exam flow
   honestyPledge: boolean; forwardOnly: boolean; hideCorrectAnswers: boolean;
   warningsBeforeSerious: number;   // 1–10
@@ -52,7 +53,7 @@ const OFF: Rules = {
   blockSelect: false, blockCopy: false, blockPaste: false, blockRightClick: false, blockDrag: false,
   blockPrintSave: false, blockDevTools: false, noSpellcheck: false,
   detectPaste: false, trapWords: false, watermark: false, screenSnapshots: false, warnBeforeLeave: false,
-  requireCamera: false, faceDetection: false, phoneDetection: false, cameraSnapshots: false, voiceDetection: false,
+  requireCamera: false, faceDetection: false, phoneDetection: false, cameraSnapshots: false, voiceDetection: false, multipleFaces: false,
   honestyPledge: false, forwardOnly: false, hideCorrectAnswers: false,
   warningsBeforeSerious: 3, minMinutesBeforeSubmit: 0, codeMinutes: 10, lateSubmitMinutes: 30, showScore: 'release', cheatingNote: '',
 };
@@ -86,7 +87,8 @@ export const DEFAULT_RULES: Record<ExamMode, Rules> = {
 };
 
 // For the settings card: grouped switches with plain-language labels
-export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string }[] }[] = [
+// note: a short hint shown beside the switch (e.g. when it is worth turning on)
+export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string; note?: string }[] }[] = [
   { title: 'Entry & timing', rules: [
     { key: 'allowPhone', label: 'Allow phones (otherwise computer only)' },
     { key: 'allowLateEntry', label: 'Allow late entry (teacher approves each student)' },
@@ -127,6 +129,7 @@ export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string 
     { key: 'requireCamera', label: 'Camera on for the whole exam' },
     { key: 'faceDetection', label: 'Face check (nobody at the computer)' },
     { key: 'phoneDetection', label: 'Phone seen on camera' },
+    { key: 'multipleFaces', label: 'Several people on camera (another face next to the student)', note: 'Recommended for Zoom exams' },
     { key: 'cameraSnapshots', label: 'Random camera snapshots' },
     { key: 'identityPhotos', label: 'Identity photo when joining and entering' },
   ] },
@@ -136,7 +139,7 @@ export const RULE_GROUPS: { title: string; rules: { key: BoolKey; label: string 
 //   Light test        no camera / microphone / identity photo, no screen snapshots
 //   Open book         no camera / identity photo (screen snapshots are allowed)
 //   Full serious      everything
-const CAMERA_KEYS: BoolKey[] = ['requireCamera', 'faceDetection', 'phoneDetection', 'cameraSnapshots', 'voiceDetection', 'identityPhotos'];
+const CAMERA_KEYS: BoolKey[] = ['requireCamera', 'faceDetection', 'phoneDetection', 'multipleFaces', 'cameraSnapshots', 'voiceDetection', 'identityPhotos'];
 export const MODE_OFF: Record<ExamMode, BoolKey[]> = {
   light: [...CAMERA_KEYS, 'screenSnapshots'], open_book: CAMERA_KEYS, notes: CAMERA_KEYS, full: [],
 };
@@ -181,7 +184,7 @@ export function resolveRules(mode: ExamMode, saved: unknown): Rules {
   // the digital version includes the permission it stands for
   if (r.digitalScratch) r.allowScratchPaper = true;
   // camera features can't work without the camera
-  if (r.faceDetection || r.phoneDetection || r.cameraSnapshots) r.requireCamera = true;
+  if (r.faceDetection || r.phoneDetection || r.multipleFaces || r.cameraSnapshots) r.requireCamera = true;
   if (r.lockOnFullscreenExit) r.requireFullscreen = true;
   return r;
 }

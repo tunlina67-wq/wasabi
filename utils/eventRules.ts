@@ -19,10 +19,12 @@ export const KNOWN_EVENTS: Record<string, EventSpec> = {
   alt_f4:               { rule: 'trackFocus', serious: true, message: 'Alt+F4 is not allowed.' },
   screen_share_stopped: { rule: 'screenSnapshots', serious: true, message: 'You stopped sharing your screen.' },
   camera_off:           { rule: 'requireCamera', serious: true, message: 'Your camera is off.' },
-  camera_covered:       { rule: 'requireCamera', serious: true, message: 'Your camera looks covered or too dark.' },
+  // the camera checks below can be wrong (a poster, a dark room): recorded for the teacher, NOT shown to the student.
+  // The teacher or a proctor sends a warning when they are sure (live view: Warn).
+  camera_covered:       { rule: 'requireCamera', serious: true },
   multiple_screens:     { rule: 'screenSnapshots', serious: true, message: 'More than one screen was detected.' },
-  no_face:              { rule: 'faceDetection', serious: true, message: 'Nobody has been visible to the camera for 30 seconds.' },
-  phone_seen:           { rule: 'phoneDetection', serious: true, message: 'A phone is visible to the camera.' },
+  no_face:              { rule: 'faceDetection', serious: true },
+  phone_seen:           { rule: 'phoneDetection', serious: true },
 
   // RED in the exams that watch, a YELLOW warning in the quiet Light test (lightWarn)
   fullscreen_exit:      { rule: 'requireFullscreen', serious: true, lightWarn: true, message: 'You left fullscreen.' },
@@ -41,6 +43,7 @@ export const KNOWN_EVENTS: Record<string, EventSpec> = {
   copy:                 { rule: 'detectPaste', warn: true, message: 'Copying is recorded.' },
   cut:                  { rule: 'detectPaste', warn: true, message: 'Cutting is recorded.' },
   paste:                { rule: 'detectPaste', warn: true, message: 'Pasting is recorded.' },
+  multiple_faces:       { rule: 'multipleFaces', warn: true },   // silent to the student, like the other camera checks
 
   // ---- BLUE (a note for the teacher to check) ----
   idle_head_down:       { rule: 'faceDetection' },

@@ -3,12 +3,14 @@
 // The proctor's page (no account: the link is the key). Made for a phone in the exam room:
 // the exam code to read out, then the students who need someone: late arrivals, paused students asking to rejoin,
 // students locked out by wrong codes, and a reconnect code for a student who moved to another computer.
+import LiveAlerts, { WarnStudent, type LiveAlert, type LastWarning } from '@/components/LiveAlerts';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 
 type Lock = { status: 'waiting_reason' | 'pending'; reason: string | null; lockedAt: string; rejoin: number; maxRejoins: number | null };
 type Student = {
-  id: string; name: string; status: string; online: boolean; lockedOut: boolean;
+  id: string; name: string; status: string; online: boolean; lockedOut: boolean; secondDeviceAt?: string | null;
+  warnings?: number; serious?: number; alerts?: LiveAlert[]; lastWarning?: LastWarning;
   lateRequestedAt: string | null; startedAt: string | null; submittedAt: string | null;
   code: { kind: 'late' | 'reconnect'; code: string; expiresAt: string } | null;
   lock: Lock | null;
@@ -66,20 +68,23 @@ export default function ProctorPage() {
     return () => { clearInterval(poll); clearInterval(t); };
   }, [load]);
 
-  async function act(studentId: string, action: string, extra: object = {}, ask?: string) {
-    if (ask && !confirm(ask)) return;
+  async function act(studentId: string, action: string, extra: object = {}, ask?: string): Promise<boolean> {
+    if (ask && !confirm(ask)) return false;
+    let ok = false;
     setBusy(studentId + action); setMsg(null);
     try {
       const r = await fetch(`/api/proctor/${token}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId, action, ...extra }),
       });
       const d = await r.json();
+      ok = r.ok;
       if (!r.ok) setMsg({ ok: false, text: d.error ?? 'That did not work' });
       else if (d.code) setMsg({ ok: true, text: `Code ${d.code}: tell it to the student. It works until ${new Date(d.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.` });
-      else setMsg({ ok: true, text: 'Done.' });
+      else setMsg({ ok: true, text: action === 'warn' ? 'Warning sent: it is on the student’s screen.' : 'Done.' });
       load();
     } catch { setMsg({ ok: false, text: 'No connection. Try again.' }); }
     finally { setBusy(null); }
+    return ok;
   }
 
   if (!st) {
@@ -100,7 +105,12 @@ export default function ProctorPage() {
   const paused = st.students.filter((s) => s.lock);
   const lockedOut = st.students.filter((s) => s.lockedOut && s.status !== 'submitted');
   const reconnect = st.students.filter((s) => s.needsReconnect && !s.lock);
-  const needCount = late.length + paused.length + lockedOut.length + reconnect.length;
+  // another device with the student's account tried to open the exam in the last 10 minutes: check their desk
+  const second = st.students.filter((s) => s.secondDeviceAt && now - new Date(s.secondDeviceAt).getTime() < 10 * 60_000);
+  // a serious event in the last 10 minutes (e.g. a phone seen by the camera): check that desk (2nd device has its own card)
+  const recentSerious = st.students.filter((s) => !second.includes(s) && (s.alerts ?? []).some((a) => a.level === 'serious' && a.type !== 'second_device'
+    && now - new Date(a.times[0]).getTime() < 10 * 60_000));
+  const needCount = late.length + paused.length + lockedOut.length + reconnect.length + second.length + recentSerious.length;
   const shown = st.students.filter((s) => !q.trim() || s.name.toLowerCase().includes(q.trim().toLowerCase()));
   const count = (k: string) => st.students.filter((s) => s.status === k).length;
   const codeBox = (c: NonNullable<Student['code']>) => (
@@ -192,6 +202,28 @@ export default function ProctorPage() {
                 : <button disabled={!!busy || left <= 0} onClick={() => act(s.id, 'reconnect_code')} className="auth-button mt-2 py-2.5">Make a reconnect code</button>}
             </li>
           ))}
+          {second.map((s) => (
+            <li key={`d${s.id}`} className="rounded-xl border border-red-500/60 p-3" style={{ background: 'var(--surface)' }}>
+              <p className="font-semibold">🚨 {s.name}</p>
+              <p className="text-xs text-red-300">
+                Another device with this student&apos;s account tried to open the exam at {new Date(s.secondDeviceAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} and was refused.
+                Check their desk for a second computer or phone.
+              </p>
+            </li>
+          ))}
+          {recentSerious.map((s) => (
+            <li key={`v${s.id}`} className="rounded-xl border border-red-500/60 p-3" style={{ background: 'var(--surface)' }}>
+              <p className="font-semibold">🔴 {s.name}</p>
+              <p className="text-xs text-red-300">
+                {(s.alerts ?? []).filter((a) => a.level === 'serious' && now - new Date(a.times[0]).getTime() < 10 * 60_000)
+                  .map((a) => `${a.label} at ${new Date(a.times[0]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' · ')}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">Have a look at this student&apos;s desk. Sure they broke a rule? Warn them:</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <WarnStudent name={s.name} alerts={s.alerts} last={s.lastWarning} onSend={(message) => act(s.id, 'warn', { message })} />
+              </div>
+            </li>
+          ))}
           {lockedOut.map((s) => (
             <li key={`o${s.id}`} className="rounded-xl border p-3" style={{ background: 'var(--surface)' }}>
               <p className="font-semibold">🔒 {s.name}</p>
@@ -216,6 +248,14 @@ export default function ProctorPage() {
                 </span>
                 <span className={`badge shrink-0 ${STATUS[s.status]?.cls ?? ''}`}>{STATUS[s.status]?.label ?? s.status}</span>
               </div>
+              {(!!s.warnings || !!s.serious || ['ready', 'late_waiting', 'in_progress'].includes(s.status)) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <LiveAlerts alerts={s.alerts} warnings={s.warnings ?? 0} serious={s.serious ?? 0} />
+                  {['ready', 'late_waiting', 'in_progress'].includes(s.status) && (
+                    <WarnStudent name={s.name} alerts={s.alerts} last={s.lastWarning} onSend={(message) => act(s.id, 'warn', { message })} />
+                  )}
+                </div>
+              )}
               {s.status === 'in_progress' && (
                 s.code?.kind === 'reconnect' ? codeBox(s.code)
                   : <button disabled={!!busy || left <= 0} onClick={() => act(s.id, 'reconnect_code', {}, `Make a reconnect code for ${s.name}? Use it when they moved to another computer or browser.`)}

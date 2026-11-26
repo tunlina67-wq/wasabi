@@ -760,3 +760,28 @@ input[type="password"]::-ms-clear { display: none; }
 @keyframes intro-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
 @media (max-width: 700px) { .intro-text { left: 1.25rem; right: 1.25rem; bottom: 2rem; } }
 @media (prefers-reduced-motion: reduce) { .intro-text { transition: none; } .intro-go span { animation: none; } }
+
+/* "Saved" after Save settings (exam editor): a tick next to the button and a short pop-up at the bottom */
+.save-ok { font-size: .875rem; font-weight: 700; color: #86efac; animation: save-pop .35s cubic-bezier(.2,.8,.2,1); }
+.save-toast {
+  position: fixed; left: 50%; bottom: 1.5rem; z-index: 60; transform: translateX(-50%);
+  padding: .65rem 1.2rem; border-radius: 999px; font-size: .9rem; font-weight: 700; color: #052e16;
+  background: linear-gradient(135deg, #4ade80, #22c55e); box-shadow: 0 12px 30px -10px rgb(34 197 94 / .7);
+  animation: save-toast 3.5s ease forwards; pointer-events: none;
+}
+@keyframes save-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes save-toast {
+  0% { opacity: 0; transform: translate(-50%, 12px); } 10%, 80% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 6px); }
+}
+@media (prefers-reduced-motion: reduce) { .save-ok, .save-toast { animation: none; } }
+
+/* live view / proctor page: what a student's warnings or serious events were (components/LiveAlerts.tsx) */
+.live-alerts { margin-top: .35rem; display: grid; gap: .3rem; padding: .5rem .6rem; border-radius: .6rem; border: 1px solid rgb(245 158 11 / .45); background: rgb(245 158 11 / .06); font-size: .75rem; }
+.live-alerts-bad { border-color: rgb(239 68 68 / .5); background: rgb(239 68 68 / .07); }
+.live-alerts li { display: flex; align-items: flex-start; gap: .45rem; }
+.rule-note { display: inline-block; margin-left: .4rem; padding: 0 .45rem; border-radius: 999px; font-size: .7rem; font-weight: 600;
+  color: #fde68a; background: rgb(245 158 11 / .12); border: 1px solid rgb(245 158 11 / .35); vertical-align: middle; }
+.warn-box { margin-top: .5rem; display: grid; gap: .4rem; padding: .6rem; border-radius: .7rem; border: 1px solid rgb(245 158 11 / .5); background: rgb(245 158 11 / .06); font-size: .75rem; }
+.warn-pick { text-align: left; padding: .3rem .5rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
+.warn-pick:hover, .warn-pick[aria-pressed="true"] { border-color: #f59e0b; }

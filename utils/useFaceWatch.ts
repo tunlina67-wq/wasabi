@@ -26,6 +26,7 @@ const OBJECT_SOURCES = [
 const CHECK_MS = 1000;        // look every second
 const COVERED_SECONDS = 5;    // camera covered this long → event (no face: see NO_FACE_SECONDS in detectionRules.ts)
 const PHONE_SCORE = 0.25;      // the model must be at least this sure that an object is a phone
+const MULTI_MS = 5000;        // several faces must stay this long before it is reported
 const FACE_CONFIDENCE = 0.3;  // lower = finds more faces (turned, tilted, glasses); the default is 0.5
 const LOAD_TIMEOUT_MS = 45000;
 
@@ -41,7 +42,7 @@ const log = (...a: unknown[]) => console.info('[camera checks]', ...a);
 
 export function useFaceWatch(
   videoRef: RefObject<HTMLVideoElement | null>,
-  opts: { faces: boolean; phone: boolean; covered: boolean; idle?: boolean },
+  opts: { faces: boolean; phone: boolean; covered: boolean; idle?: boolean; multiple?: boolean },
   active: boolean,
   report: Report,
 ) {
@@ -50,7 +51,7 @@ export function useFaceWatch(
   reportRef.current = report;
 
   useEffect(() => {
-    const wanted = opts.faces || opts.phone || opts.covered || opts.idle;
+    const wanted = opts.faces || opts.phone || opts.covered || opts.idle || opts.multiple;
     log('start?', { active, ...opts });
     if (!active || !wanted) return;
     quietMediaPipeInfo();   // the harmless "INFO: Created TensorFlow Lite XNNPACK delegate" line is not an error
@@ -71,6 +72,7 @@ export function useFaceWatch(
     const phoneWatch = new PhoneWatch();
     let personAt = 0;                 // last time the object model saw a person
     let phoneBoxes: Box[] = [], phoneBoxesAt = 0;
+    let multiSince = 0, multiReported = false; // several faces: since when, and already reported
     let darkSince = 0, darkReported = false;
 
     // keyboard / mouse activity (only the TIME of the last one is kept, never what was typed)
@@ -112,12 +114,12 @@ export function useFaceWatch(
 
     async function load() {
       await waitForVideo();
-      if (!(opts.faces || opts.phone || opts.idle)) return; // only the brightness check: no model needed
+      if (!(opts.faces || opts.phone || opts.idle || opts.multiple)) return; // only the brightness check: no model needed
       step('loading engine');
       const { FilesetResolver, FaceDetector, ObjectDetector } = await import('@mediapipe/tasks-vision');
       const files = await firstThatWorks('engine', WASM_SOURCES, (src) => FilesetResolver.forVisionTasks(src));
       if (stopped) return;
-      if (opts.faces || opts.idle) {
+      if (opts.faces || opts.idle || opts.multiple) {
         step('loading face model');
         faceDetector = await firstThatWorks('face model', FACE_SOURCES, (src) =>
           FaceDetector.createFromOptions(files, {
@@ -186,7 +188,13 @@ export function useFaceWatch(
             const r = noFace.tick(now, c.present, now - personAt < PERSON_RECENT_MS);
             if (r.event === 'no_face') { log('NO FACE reported'); reportRef.current('no_face', undefined, true); }
             else if (r.event === 'face_back') reportRef.current('face_back', { seconds: r.seconds });
-            // "several people" is no longer checked: a second face (often a poster, photo or reflection) is not reported
+          }
+          // several people (its own switch, off by default): 2+ faces for 5 s in a row → one event with a camera picture
+          if (opts.multiple) {
+            if (c.label >= 2) {
+              if (!multiSince) multiSince = now;
+              if (!multiReported && now - multiSince >= MULTI_MS) { multiReported = true; reportRef.current('multiple_faces', { faces: c.label }, true); }
+            } else { multiSince = 0; multiReported = false; }
           }
         } catch (e) { log('face check error', e); }
       }
@@ -277,7 +285,7 @@ export function useFaceWatch(
       try { objectDetector?.close(); } catch { /* already closed */ }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, opts.faces, opts.phone, opts.covered, opts.idle]);
+  }, [active, opts.faces, opts.phone, opts.covered, opts.idle, opts.multiple]);
 
   return status;
 }
