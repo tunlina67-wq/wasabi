@@ -4,6 +4,7 @@
 // Picking a teacher shortens the course list; a course shows its sections. The query goes to the list API
 // (?teacherId=&courseId=&sectionId=) and to its Download report.
 import { useEffect, useState } from 'react';
+import SearchSelect from '@/components/SearchSelect';
 
 export type Scope = { teacherId: string; courseId: string; sectionId: string };
 export const NO_SCOPE: Scope = { teacherId: '', courseId: '', sectionId: '' };
@@ -52,18 +53,14 @@ export default function ScopeFilter({ levels, value, onChange }: { levels: Level
       <span className="date-range-label">{has('teacher') && !has('course') ? 'Teacher' : 'Course'}</span>
       <div className="flex flex-wrap items-center gap-2">
         {has('teacher') && (
-          <select aria-label="Teacher" className="date-input max-w-[14rem]" value={value.teacherId} disabled={!d}
-            onChange={(e) => onChange({ teacherId: e.target.value, courseId: '', sectionId: '' })}>
-            <option value="">All teachers</option>
-            {d?.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          <SearchSelect label="Teacher" allLabel="All teachers" placeholder="Search a teacher by name or email" width="15rem" disabled={!d}
+            value={value.teacherId} onChange={(v) => onChange({ teacherId: v, courseId: '', sectionId: '' })}
+            options={(d?.teachers ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.email }))} />
         )}
         {has('course') && (
-          <select aria-label="Course" className="date-input max-w-[18rem]" value={value.courseId} disabled={!d}
-            onChange={(e) => onChange({ ...value, courseId: e.target.value, sectionId: '' })}>
-            <option value="">All courses{value.teacherId ? ' of this teacher' : ''}</option>
-            {courses.map((c) => <option key={c.id} value={c.id}>{c.code} – {c.name}{c.semester ? ` (${c.semester})` : ''}</option>)}
-          </select>
+          <SearchSelect label="Course" allLabel={`All courses${value.teacherId ? ' of this teacher' : ''}`} placeholder="Search a course by code, name or term" width="22rem" disabled={!d}
+            value={value.courseId} onChange={(v) => onChange({ ...value, courseId: v, sectionId: '' })}
+            options={courses.map((c) => ({ value: c.id, label: `${c.code} – ${c.name}`, hint: [c.semester && `term ${c.semester}`, d?.teachers.find((t) => t.id === c.teacher_id)?.name].filter(Boolean).join(' · ') }))} />
         )}
         {has('section') && value.courseId && (
           <select aria-label="Section" className="date-input max-w-[14rem]" value={value.sectionId}

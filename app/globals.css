@@ -1020,3 +1020,14 @@ html[data-theme="manga"] .person-avatar { color: #fff; background: #111; border-
 html[data-theme="notebook"] :is(.filter-bar, .person) { border: 1px solid rgb(30 41 140 / .2); background: #fffef9; }
 html[data-theme="notebook"] .person-avatar { color: #b0175a; background: rgb(214 36 110 / .1); border-color: rgb(214 36 110 / .4); }
 .date-input { font-size: .85rem; line-height: 1.25rem; }
+
+/* a dropdown you can type into (components/SearchSelect.tsx) */
+.search-select-pop { position: absolute; left: 0; top: calc(100% + .35rem); z-index: 40; width: max(100%, 20rem); max-width: 90vw; padding: .4rem;
+  border-radius: .8rem; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 20px 44px -18px rgb(var(--shadow-rgb) / .75); }
+.search-select-input { width: 100%; padding: .45rem .6rem; border-radius: .55rem; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: .85rem; outline: none; }
+.search-select-input:focus { border-color: var(--accent); }
+.search-select-list { margin-top: .35rem; max-height: 16rem; overflow-y: auto; list-style: none; padding: 0; }
+.search-select-opt { cursor: pointer; padding: .4rem .6rem; border-radius: .5rem; font-size: .85rem; }
+.search-select-at { background: var(--accent-soft); }
+.search-select-foot { padding: .3rem .6rem 0; font-size: .7rem; color: var(--muted); }
+html[data-theme="manga"] .search-select-pop { border: 2.5px solid #111; border-radius: .35rem; box-shadow: 4px 4px 0 #111; }
