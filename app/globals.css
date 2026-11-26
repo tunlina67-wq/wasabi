@@ -1294,3 +1294,33 @@ html[data-theme="light"] .course-card-code { color: hsl(var(--h) 85% 30%); }
 html[data-theme="light"] .course-chip { color: hsl(var(--h) 80% 26%); background: rgb(255 255 255 / .75); border-color: hsl(var(--h) 70% 40% / .35); }
 html[data-theme="manga"] .course-card-top :is(h3, .course-card-code, p) { background: #fff; box-shadow: 0 0 0 3px #fff; }
 html[data-theme="notebook"] :is(.date-chip-m, .date-tile-month) { background: repeating-linear-gradient(-12deg, hsl(var(--h) 80% 40%) 0 3px, hsl(var(--h) 80% 46%) 3px 6px) !important; text-shadow: none; }
+
+/* ---------- start page: features and the two "Join as" cards (app/page.tsx) — the same card, its own colour, readable in every theme ---------- */
+.home-feature { border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; background: var(--surface); }
+.home-feature-icon { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; border-radius: .8rem; font-size: 1.3rem; background: rgb(99 102 241 / .14); border: 1px solid rgb(99 102 241 / .3); }
+.home-feature-title { margin-top: .75rem; font-weight: 700; color: var(--text); }
+.home-feature-text { margin-top: .4rem; font-size: .9rem; line-height: 1.55; color: var(--muted); }
+.join-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: .35rem; padding: 1.25rem 1.35rem 1.35rem; border-radius: 1rem;
+  border: 1.5px solid hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .55);
+  background: linear-gradient(150deg, hsl(var(--h) var(--tone-s) var(--tone-fill-l) / var(--tone-bg)), transparent 65%), var(--surface);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.join-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: hsl(var(--h) var(--tone-s) var(--tone-fill-l)); }
+.join-card:hover { transform: translateY(-3px); border-color: hsl(var(--h) var(--tone-s) var(--tone-fill-l)); box-shadow: 0 16px 34px -16px hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .7); }
+.join-card:focus-visible { outline: 3px solid hsl(var(--h) var(--tone-s) var(--tone-fill-l)); outline-offset: 2px; }
+.join-card-icon { display: grid; width: 2.8rem; height: 2.8rem; place-items: center; border-radius: .85rem; font-size: 1.4rem; margin-bottom: .3rem;
+  background: hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .2); }
+.join-card-label { font-size: 1.15rem; font-weight: 800; color: var(--text); }
+.join-card-go { display: inline-block; color: hsl(var(--h) var(--tone-s) var(--tone-l)); transition: transform .2s; }
+.join-card:hover .join-card-go { transform: translateX(4px); }
+.join-card-text { font-size: .9rem; line-height: 1.5; color: var(--muted); }
+html[data-theme="light"] .join-card-icon { background: linear-gradient(135deg, hsl(var(--h) 100% 62%), hsl(calc(var(--h) + 28) 100% 52%)); }
+html[data-theme="manga"] :is(.join-card, .home-feature) { border: 2.5px solid #111; border-radius: .35rem; background: #fff; box-shadow: 4px 4px 0 #111; }
+html[data-theme="manga"] .join-card::before { height: 6px; background: repeating-linear-gradient(45deg, #111 0 2px, #fff 2px 4px); }
+html[data-theme="manga"] .join-card:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 #111; border-color: #111; }
+html[data-theme="manga"] :is(.join-card-icon, .home-feature-icon) { background: #fff; border: 2px solid #111; filter: grayscale(1); }
+html[data-theme="manga"] .join-card-go { color: #111; }
+html[data-theme="notebook"] :is(.join-card, .home-feature) { border-radius: var(--hand-edge); background: #fffef9; }
+html[data-theme="notebook"] .join-card { border: 2.5px solid hsl(var(--h) 70% 45% / .85); background: var(--crayon-grain), linear-gradient(170deg, hsl(var(--h) 90% 62% / .32), transparent 60%), #fffef9; }
+html[data-theme="notebook"] .join-card::before { inset: auto 1rem .55rem 1rem; height: 5px; border-radius: 4px; background: var(--crayon-grain), hsl(var(--h) 80% 50%); }
+html[data-theme="notebook"] .join-card-icon { background: var(--crayon-grain), hsl(var(--h) 85% 60% / .8); border-radius: 46% 54% 50% 50% / 55% 45% 55% 45%; }
+html[data-theme="notebook"] .join-card-label { font-family: var(--font-marker), sans-serif; font-weight: 400; color: hsl(var(--h) 70% 30%); }

@@ -6,34 +6,26 @@ import ParticleIntro from '@/components/ParticleIntro';
 
 const FEATURES = [
   {
+    icon: '📝',
     title: 'Online exams, graded for you',
     text: 'Teachers create courses and exams; students join with a course code and take them in the browser. Answers are marked automatically.',
   },
   {
-    title: 'AI proctoring',
-    text: 'The camera and microphone watch for a missing or extra face and for talking, and leaving fullscreen pauses the exam until the teacher allows it to continue.',
+    icon: '🛡️',
+    title: 'Secure, fair proctoring',
+    text: 'Camera, microphone and browser checks flag a missing or extra face, talking and tab switching. Leaving fullscreen pauses the exam until the teacher lets it continue.',
   },
   {
+    icon: '📡',
     title: 'Live monitoring and evidence',
-    text: 'Teachers follow every student live during the exam and afterwards review a clear report with time-stamped events and snapshots.',
+    text: 'Teachers follow every student live and decide every warning. Afterwards they review a clear report with time-stamped events and snapshots.',
   },
 ];
 
+// one way in per kind of user: the same card, each in its own colour (globals.css .join-card)
 const JOIN = [
-  {
-    href: '/signup?role=student',
-    role: 'student',
-    label: 'Join as Student',
-    text: 'Join your courses and take exams.',
-    primary: true,
-  },
-  {
-    href: '/signup?role=teacher',
-    role: 'teacher',
-    label: 'Join as Teacher',
-    text: 'Create courses and exams with full AI proctoring.',
-    primary: false,
-  },
+  { href: '/signup?role=student', role: 'student', icon: '🎓', label: 'Join as Student', text: 'Join your courses and take your exams from anywhere.', h: 217 },
+  { href: '/signup?role=teacher', role: 'teacher', icon: '🧑‍🏫', label: 'Join as Teacher', text: 'Create courses and exams, watch them live and review the evidence.', h: 271 },
 ];
 
 export default function Home() {
@@ -53,9 +45,10 @@ export default function Home() {
         {/* what it does */}
         <ul className="mt-12 grid w-full gap-4 sm:grid-cols-3">
           {FEATURES.map((f) => (
-            <li key={f.title} className="rounded-xl border border-gray-800 bg-gray-900 p-5">
-              <h2 className="font-semibold text-white">{f.title}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-gray-400">{f.text}</p>
+            <li key={f.title} className="home-feature">
+              <span className="home-feature-icon" aria-hidden>{f.icon}</span>
+              <h2 className="home-feature-title">{f.title}</h2>
+              <p className="home-feature-text">{f.text}</p>
             </li>
           ))}
         </ul>
@@ -64,19 +57,10 @@ export default function Home() {
         <h2 className="mt-14 text-xl font-semibold text-white">Get started</h2>
         <div className="mt-5 grid w-full max-w-2xl gap-4 sm:grid-cols-2">
           {JOIN.map((j) => (
-            <Link
-              key={j.role}
-              href={j.href}
-              className={`group flex flex-col rounded-xl border p-5 transition focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                j.primary
-                  ? 'border-blue-600 bg-blue-600 hover:bg-blue-700'
-                  : 'border-gray-700 bg-gray-900 hover:border-blue-500'
-              }`}
-            >
-              <span className="text-lg font-semibold text-white">
-                {j.label} <span aria-hidden className="inline-block transition group-hover:translate-x-1">→</span>
-              </span>
-              <span className={`mt-1 text-sm ${j.primary ? 'text-blue-100' : 'text-gray-400'}`}>{j.text}</span>
+            <Link key={j.role} href={j.href} className="join-card" style={{ '--h': j.h } as React.CSSProperties}>
+              <span className="join-card-icon" aria-hidden>{j.icon}</span>
+              <span className="join-card-label">{j.label} <span aria-hidden className="join-card-go">→</span></span>
+              <span className="join-card-text">{j.text}</span>
             </Link>
           ))}
         </div>
