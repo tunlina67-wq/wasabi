@@ -15,7 +15,7 @@ type State = {
     isPractice: boolean; modeLabel: string; durationMinutes: number; phoneAllowed: boolean;
     allowLateEntry: boolean; allowLateSubmit?: boolean; reconnectCode: boolean; rulesOn: string[]; cheating?: string[]; cheatingNote?: string;
     camera: boolean; microphone: boolean; snapshots: boolean; identityPhotos: boolean;
-    honestyPledge?: boolean; forwardOnly?: boolean; minMinutesBeforeSubmit?: number; codeMinutes?: number; light?: boolean;
+    honestyPledge?: boolean; requireFullscreen?: boolean; screenShare?: boolean; forwardOnly?: boolean; minMinutesBeforeSubmit?: number; codeMinutes?: number; light?: boolean;
   };
   times: { readyOpens: string; start: string; codeCloses: string; deadline: string; end: string } | null;
   attempt: {
@@ -97,15 +97,25 @@ export default function ReadyRoom() {
     }
   }
 
+  // fullscreen exams: ask for fullscreen right now, inside the click (a browser refuses it a moment later), so the exam
+  // opens already in fullscreen. If entering then fails (a wrong code…), leave fullscreen again.
+  // Not when the exam shares the screen: the "choose what to share" window can drop a page out of fullscreen (which
+  // would count as leaving it), so there the student shares first and then goes fullscreen with one click.
+  const goFull = () => {
+    if (!s?.exam.requireFullscreen || s.exam.screenShare || document.fullscreenElement) return;
+    document.documentElement.requestFullscreen?.().catch(() => { /* the exam page asks again */ });
+  };
+  const leaveFull = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
   async function enter(e: React.FormEvent) {
     e.preventDefault();
+    goFull();
     if (await send('enter', { code, consent: mediaOk, pledge })) router.push(`/student/exams/${id}/take`);
-    else setCode('');
+    else { setCode(''); leaveFull(); }
   }
-  async function resume() { if (await send('resume')) router.push(`/student/exams/${id}/take`); }
-  async function masterEnter() { if (await send('master_enter')) router.push(`/student/exams/${id}/take`); }
+  async function resume() { goFull(); if (await send('resume')) router.push(`/student/exams/${id}/take`); else leaveFull(); }
+  async function masterEnter() { goFull(); if (await send('master_enter')) router.push(`/student/exams/${id}/take`); else leaveFull(); }
   // Light test: no waiting room and no code
-  async function startLight() { if (await send('start', { pledge })) router.push(`/student/exams/${id}/take`); }
+  async function startLight() { goFull(); if (await send('start', { pledge })) router.push(`/student/exams/${id}/take`); else leaveFull(); }
   async function restart() {
     if (!confirm('Start the practice exam again from the beginning?')) return;
     if (await send('practice_restart')) { setCode(''); setNeedReconnect(false); load(); }
@@ -275,7 +285,7 @@ export default function ReadyRoom() {
     (!a || a.status === 'ready' || a.status === 'late_waiting' || (a.status === 'in_progress' && needReconnect));
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <Link href="/student/dashboard" className="text-sm underline">← My exams</Link>
 
       {practice && (
@@ -293,57 +303,98 @@ export default function ReadyRoom() {
         </p>
       </div>
 
-      <section className="my-6 rounded-2xl border p-6 text-center sm:p-8">
-        {body}
-        {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
-        {/* the owner's test student: try the real exam now (only shown to master-key test accounts) */}
-        {s.masterToken && t && !ended && a?.status !== 'in_progress' && a?.status !== 'submitted' && a?.status !== 'banned' && (
-          <div className="mx-auto mt-6 max-w-md rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
-            <p className="font-semibold text-amber-200">🔑 Master token <span className="font-normal text-amber-200/70">(your test account)</span></p>
-            <p className="mt-1 text-xs text-slate-400">Enter this exam right now: no waiting room, no code{now < at(t.start) ? ', no waiting for the start time' : ''}. Recorded on the attempt.</p>
-            <button onClick={masterEnter} disabled={busy} className="btn mt-2 w-full border-amber-500/60">Enter now with the master token →</button>
-          </div>
-        )}
-        {practice && (a?.status === 'submitted' || ended || (a && a.status !== 'in_progress')) && (
-          <button onClick={restart} disabled={busy} className="mt-4 block w-full text-xs underline opacity-70">Start the practice again</button>
-        )}
-      </section>
+      {/* left: what to do now · right: the rules, short (the long parts fold) */}
+      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <section className="ready-card text-center">
+            {body}
+            {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
+            {/* the owner's test student: try the real exam now (only shown to master-key test accounts) */}
+            {s.masterToken && t && !ended && a?.status !== 'in_progress' && a?.status !== 'submitted' && a?.status !== 'banned' && (
+              <div className="mx-auto mt-6 max-w-md rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
+                <p className="font-semibold text-amber-200">🔑 Master token <span className="font-normal text-amber-200/70">(your test account)</span></p>
+                <p className="mt-1 text-xs text-slate-400">Enter this exam right now: no waiting room, no code{now < at(t.start) ? ', no waiting for the start time' : ''}. Recorded on the attempt.</p>
+                <button onClick={masterEnter} disabled={busy} className="btn mt-2 w-full border-amber-500/60">Enter now with the master token →</button>
+              </div>
+            )}
+            {practice && (a?.status === 'submitted' || ended || (a && a.status !== 'in_progress')) && (
+              <button onClick={restart} disabled={busy} className="mt-4 block w-full text-xs underline opacity-70">Start the practice again</button>
+            )}
+          </section>
 
-      {showConsent && (
-        <CameraConsent camera={s.exam.camera} microphone={s.exam.microphone} snapshots={s.exam.snapshots} onReady={setMediaOk} />
-      )}
 
-      <section className="mt-6 rounded-lg border p-4 text-sm">
-        <h2 className="mb-2 font-semibold">Rules for this exam</h2>
-        <p className="flex flex-wrap gap-1.5">
-          <span className="badge">{s.exam.phoneAllowed ? '📱 Phone or computer' : '💻 Computer only'}</span>
-          {s.exam.rulesOn.length > 0 ? s.exam.rulesOn.map((r) => <span key={r} className="badge">{r}</span>) : <span className="badge">No special rules</span>}
-        </p>
-        {(s.exam.forwardOnly || Number(s.exam.minMinutesBeforeSubmit) > 0) && (
-          <ul className="mt-3 space-y-1 text-sm text-amber-200">
-            {s.exam.forwardOnly && <li>➡ One question at a time. Once you go to the next question you can&apos;t go back.</li>}
-            {Number(s.exam.minMinutesBeforeSubmit) > 0 && <li>⏱ Submitting opens {s.exam.minMinutesBeforeSubmit} minutes after you start.</li>}
-          </ul>
-        )}
-        {s.exam.description && <p className="mt-3 whitespace-pre-wrap text-slate-300">{s.exam.description}</p>}
-      </section>
-
-      {/* what counts as cheating: from the exam's switches, plus the teacher's own words */}
-      {(s.exam.cheating?.length || s.exam.cheatingNote) ? (
-        <section className="mt-4 rounded-lg border border-red-500/40 p-4 text-sm">
-          <h2 className="mb-2 font-semibold text-red-300">⚠ What counts as cheating in this exam</h2>
-          {s.exam.cheatingNote && (
-            <p className="mb-3 whitespace-pre-wrap rounded-md border p-3 text-slate-200" style={{ background: 'var(--surface-2)' }}>
-              <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">From your teacher</span>
-              {s.exam.cheatingNote}
-            </p>
+          {(s.exam.description || s.exam.forwardOnly || Number(s.exam.minMinutesBeforeSubmit) > 0) && (
+            <section className="ready-side">
+              <h2 className="ready-side-title">📣 From your teacher</h2>
+              {s.exam.description && <p className="whitespace-pre-wrap text-sm text-slate-200">{s.exam.description}</p>}
+              {(s.exam.forwardOnly || Number(s.exam.minMinutesBeforeSubmit) > 0) && (
+                <ul className="mt-2 space-y-1 text-sm text-amber-200">
+                  {s.exam.forwardOnly && <li>➡ One question at a time: once you go on, you can&apos;t go back.</li>}
+                  {Number(s.exam.minMinutesBeforeSubmit) > 0 && <li>⏱ Submitting opens {s.exam.minMinutesBeforeSubmit} minutes after you start.</li>}
+                </ul>
+              )}
+            </section>
           )}
-          {!!s.exam.cheating?.length && (
-            <ul className="list-disc space-y-1 pl-5 text-slate-300">{s.exam.cheating.map((c) => <li key={c}>{c}</li>)}</ul>
+
+          {showConsent && (
+            <CameraConsent camera={s.exam.camera} microphone={s.exam.microphone} snapshots={s.exam.snapshots} onReady={setMediaOk} />
           )}
-          <p className="mt-3 text-xs text-slate-400">The system records these and your teacher sees them. {TECHNICAL_NOTE}</p>
-        </section>
-      ) : null}
+        </div>
+
+        <div className="space-y-4">
+          {/* the rules: short names, the first few shown, the rest folded */}
+          {(() => {
+            const short = s.exam.rulesOn.map((r) => r.replace(/\s*\(.*?\)/g, '').replace(/^Open book: .*/i, '📚 Open-book files'));
+            const first = short.slice(0, 6);
+            const rest = short.slice(6);
+            return (
+              <section className="ready-side">
+                <h2 className="ready-side-title">📋 Rules <span className="font-normal text-slate-500">· {short.length + 1}</span></h2>
+                <p className="flex flex-wrap gap-1.5">
+                  <span className="rule-chip rule-chip-main">{s.exam.phoneAllowed ? '📱 Phone or computer' : '💻 Computer only'}</span>
+                  {first.map((r, i) => <span key={i} className="rule-chip">{r}</span>)}
+                  {!short.length && <span className="rule-chip">No special rules</span>}
+                </p>
+                {rest.length > 0 && (
+                  <details className="ready-more mt-2">
+                    <summary>Show {rest.length} more rule{rest.length === 1 ? '' : 's'}</summary>
+                    <p className="mt-2 flex flex-wrap gap-1.5">{rest.map((r, i) => <span key={i} className="rule-chip">{r}</span>)}</p>
+                  </details>
+                )}
+              </section>
+            );
+          })()}
+
+          {/* what counts as cheating: the teacher's own words, then the main points; the rest folds */}
+          {(s.exam.cheating?.length || s.exam.cheatingNote) ? (
+            <section className="ready-side ready-side-warn">
+              <h2 className="ready-side-title text-red-300">⚠ What counts as cheating</h2>
+              {s.exam.cheatingNote && (
+                <p className="mb-2 whitespace-pre-wrap rounded-lg border px-3 py-2 text-sm text-slate-200" style={{ background: 'var(--surface-2)' }}>
+                  <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">From your teacher</span>
+                  {s.exam.cheatingNote}
+                </p>
+              )}
+              {!!s.exam.cheating?.length && (
+                <>
+                  <ul className="space-y-1 text-sm text-slate-300">
+                    {s.exam.cheating.slice(0, 4).map((c) => <li key={c} className="flex gap-2"><span className="text-red-400">•</span><span>{c.replace(/\s*\(.*?\)/g, '')}</span></li>)}
+                  </ul>
+                  {s.exam.cheating.length > 4 && (
+                    <details className="ready-more mt-2">
+                      <summary>Show {s.exam.cheating.length - 4} more</summary>
+                      <ul className="mt-1.5 space-y-1 text-sm text-slate-300">
+                        {s.exam.cheating.slice(4).map((c) => <li key={c} className="flex gap-2"><span className="text-red-400">•</span><span>{c}</span></li>)}
+                      </ul>
+                    </details>
+                  )}
+                </>
+              )}
+              <p className="mt-3 text-xs text-slate-500">These are recorded and your teacher sees them. {TECHNICAL_NOTE}</p>
+            </section>
+          ) : null}
+        </div>
+      </div>
     </main>
   );
 }

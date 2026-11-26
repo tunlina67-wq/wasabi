@@ -119,9 +119,15 @@ export default function AttemptReportPage() {
   const answered = (q: Q) => Boolean(q.answer?.optionId || (q.answer?.optionIds ?? []).length || q.answer?.text?.trim());
   const needsMark = (q: Q) => q.type === 'paragraph' && answered(q) && (marks[q.id] ?? '') === '';
   const toMark = r.questions.filter(needsMark).length;
-  const count = (lvl: Ev['level']) => r.events.filter((e) => e.level === lvl).length;
+  // (old select / focus events were serious only because of the removed warning limit: counted as warnings now)
+  const count = (lvl: Ev['level']) => r.events.filter((e) => e.type !== 'warnings_limit'
+    && ((['select_blocked', 'focus_lost'].includes(e.type) && e.level === 'serious') ? 'warning' : e.level) === lvl).length;
+  const OLD_SERIOUS = new Set(['select_blocked', 'focus_lost']); // serious only under the old warning limit
+  const levelOf = (e: Ev): Ev['level'] => (OLD_SERIOUS.has(e.type) && e.level === 'serious' ? 'warning' : e.level);
+  const shownEvents = r.events.filter((e) => e.type !== 'warnings_limit');
   const events = onlyImportant
-    ? r.events.filter((e) => e.level === 'serious' || e.type.endsWith('_snapshot') || e.type === 'connection_lost') : r.events;
+    ? shownEvents.filter((e) => e.level === 'serious' || e.level === 'warning' || e.type === 'connection_lost') : shownEvents;
+  const nViolations = shownEvents.filter((e) => e.level === 'serious' || e.level === 'warning').length;
   const snapOf = (e: Ev) => (e.details?.snapshotId ? Number(e.details.snapshotId) : null);
   const sugg = SUGGEST[r.suggestion.rating];
 
@@ -252,67 +258,71 @@ export default function AttemptReportPage() {
       {tab === 'evidence' && <section className="mb-8">
         <h2 className="mb-3 text-lg font-semibold">2 · Violations and evidence</h2>
         <EvidenceReport report={r.report} onView={setBig} />
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-xl border p-4" style={{ background: 'var(--surface)' }}>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="font-semibold">Timeline</h3>
-              <label className="flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={onlyImportant} onChange={(e) => setOnlyImportant(e.target.checked)} />
-                Only serious, snapshots and technical issues
+        {/* the timeline and the photos: folded cards */}
+        <div className="mt-4 space-y-3">
+          <details className="ev-fold ev-fold-card">
+            <summary>🕒 Timeline <span className="ev-fold-n">{nViolations}</span> <span className="text-xs font-normal text-slate-500">· the violations in order</span></summary>
+            <div className="mt-3">
+              <label className="mb-2 flex items-center gap-2 text-xs text-slate-400">
+                <input type="checkbox" checked={!onlyImportant} onChange={(e) => setOnlyImportant(!e.target.checked)} />
+                Show everything (also notes, pictures and coming back)
               </label>
+              <ol className="ev-timeline max-h-[60vh] overflow-y-auto">
+                {events.map((e) => {
+                  const lv = levelOf(e);
+                  return (
+                    <li key={e.id} className={`ev-tl ev-tl-${lv}`}>
+                      <span className="ev-tl-time"><b>{hms(e.at)}</b><span>{since(a.startedAt, e.at)}</span></span>
+                      <span className="min-w-0">
+                        <span className="ev-tl-label">{EVENT_LABEL[e.type] ?? labelOf(e.type)}</span>
+                        {detailText(e) && <span className="text-xs text-slate-500"> · {detailText(e)}</span>}
+                        {snapOf(e) && <button onClick={() => setBig(snapOf(e))} className="ml-2 text-xs text-blue-300 hover:underline">🖼 view</button>}
+                      </span>
+                    </li>
+                  );
+                })}
+                {events.length === 0 && <li className="py-2 text-sm text-slate-400">{onlyImportant ? '✓ No violations.' : 'Nothing recorded.'}</li>}
+              </ol>
+              {a.trapWord && <p className="mt-3 text-xs text-slate-500">This student&apos;s AI trap word: &quot;{a.trapWord}&quot;</p>}
             </div>
-            <ol className="max-h-[70vh] space-y-1 overflow-y-auto text-sm">
-              {events.map((e) => (
-                <li key={e.id} className={`flex gap-2 ${LEVEL[e.level]}`}>
-                  <span className="w-16 shrink-0 font-mono text-xs opacity-70">{since(a.startedAt, e.at)}</span>
-                  <span className="w-20 shrink-0 font-mono text-xs opacity-50">{hms(e.at)}</span>
-                  <span>
-                    {e.level !== 'note' && <b className="mr-1 uppercase">{e.level}</b>}
-                    {EVENT_LABEL[e.type] ?? labelOf(e.type)}
-                    {detailText(e) && <span className="opacity-70"> · {detailText(e)}</span>}
-                    {snapOf(e) && <button onClick={() => setBig(snapOf(e))} className="ml-2 underline">view</button>}
-                  </span>
-                </li>
-              ))}
-              {events.length === 0 && <li className="opacity-60">Nothing recorded.</li>}
-            </ol>
-            {a.trapWord && <p className="mt-3 text-xs opacity-60">This student&apos;s AI trap word: &quot;{a.trapWord}&quot;</p>}
-          </section>
+          </details>
 
-          <section className="rounded-xl border p-4" style={{ background: 'var(--surface)' }}>
-            <h3 className="mb-1 font-semibold">Photos ({r.snapshots.length})</h3>
-            {(() => {
-              const removed = r.snapshots.filter((s) => s.purgedAt).length;
-              const due = r.snapshots.filter((s) => s.downloadedAt && !s.purgedAt);
-              const when = due.length ? new Date(Math.min(...due.map((s) => new Date(s.downloadedAt!).getTime())) + 24 * 3600_000) : null;
-              return (removed > 0 || when) ? (
-                <p className="mb-2 text-xs text-amber-300">
-                  {when && <>{due.length} downloaded: removed from WASABI {when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. </>}
-                  {removed > 0 && <>{removed} already removed (they are in your earlier download). </>}
-                </p>
-              ) : <p className="mb-2 text-xs text-slate-500">Photos are removed from WASABI 1 day after you download them.</p>;
-            })()}
-            {r.snapshots.length === 0 ? <p className="text-sm opacity-60">None.</p> : (
-              <div className="grid max-h-[70vh] grid-cols-2 gap-2 overflow-y-auto">
-                {r.snapshots.map((s) => s.purgedAt ? (
-                  <div key={s.id} className="text-left">
-                    <div className="grid aspect-video w-full place-items-center rounded border border-dashed p-2 text-center text-xs text-slate-500">
-                      🗑 Removed {new Date(s.purgedAt).toLocaleDateString()}<br />(in your download)
+          <details className="ev-fold ev-fold-card">
+            <summary>🖼 Photos <span className="ev-fold-n">{r.snapshots.length}</span> <span className="text-xs font-normal text-slate-500">· red border = taken at a violation</span></summary>
+            <div className="mt-3">
+              {(() => {
+                const removed = r.snapshots.filter((x) => x.purgedAt).length;
+                const due = r.snapshots.filter((x) => x.downloadedAt && !x.purgedAt);
+                const when = due.length ? new Date(Math.min(...due.map((x) => new Date(x.downloadedAt!).getTime())) + 24 * 3600_000) : null;
+                return (removed > 0 || when) ? (
+                  <p className="mb-2 text-xs text-amber-300">
+                    {when && <>{due.length} downloaded: removed from WASABI {when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. </>}
+                    {removed > 0 && <>{removed} already removed (they are in your earlier download). </>}
+                  </p>
+                ) : <p className="mb-2 text-xs text-slate-500">Photos are removed from WASABI 1 day after you download them.</p>;
+              })()}
+              {r.snapshots.length === 0 ? <p className="text-sm text-slate-400">None.</p> : (
+                <div className="grid max-h-[70vh] grid-cols-2 gap-2.5 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+                  {r.snapshots.map((x) => x.purgedAt ? (
+                    <div key={x.id} className="text-left">
+                      <div className="grid aspect-video w-full place-items-center rounded-lg border border-dashed p-2 text-center text-xs text-slate-500">
+                        🗑 Removed {new Date(x.purgedAt).toLocaleDateString()}<br />(in your download)
+                      </div>
+                      <span className="text-xs text-slate-500">{x.kind} · {since(a.startedAt, x.at)}</span>
                     </div>
-                    <span className="text-xs opacity-70">{s.kind} · {since(a.startedAt, s.at)}{s.reason !== 'random' && <b className="text-red-500"> · {EVENT_LABEL[s.reason] ?? labelOf(s.reason)}</b>}</span>
-                  </div>
-                ) : (
-                  <button key={s.id} onClick={() => setBig(s.id)} className="text-left">
-                    <SecureImg src={`/api/teacher/snapshots/${s.id}`} alt={`${s.kind} snapshot`} loading="lazy"
-                      className={`w-full rounded border ${s.reason !== 'random' ? 'border-red-500' : ''}`} />
-                    <span className="text-xs opacity-70">
-                      {s.kind} · {since(a.startedAt, s.at)}{s.reason !== 'random' && <b className="text-red-500"> · {EVENT_LABEL[s.reason] ?? labelOf(s.reason)}</b>}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+                  ) : (
+                    <button key={x.id} onClick={() => setBig(x.id)} className="ev-photo text-left">
+                      <SecureImg src={`/api/teacher/snapshots/${x.id}`} alt={`${x.kind} snapshot`} loading="lazy"
+                        className={`aspect-video w-full rounded-lg border object-cover ${x.reason !== 'random' ? 'border-red-500' : ''}`} />
+                      <span className="mt-1 block truncate text-[11px] text-slate-400">
+                        {hms(x.at)}{x.reason !== 'random' && <b className="text-red-300"> · {EVENT_LABEL[x.reason] ?? labelOf(x.reason)}</b>}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </details>
         </div>
         <div className="mt-5 flex justify-between">
           <button onClick={() => setTab('answers')} className="btn">← Answers</button>

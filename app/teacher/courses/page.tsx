@@ -28,7 +28,7 @@ export default function TeacherCourses() {
     setMsg(null); setBusy('new');
     const res = await fetch('/api/teacher/courses', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: cCode, name: cName, semester: cSemester, sections: cSections, orgId: t.school?.id }),
+      body: JSON.stringify({ code: cCode, name: cName, semester: cSemester, sections: cSections }),
     });
     const d = await res.json().catch(() => ({}));
     setBusy(null);
@@ -53,7 +53,7 @@ export default function TeacherCourses() {
       <div className="mb-5 mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Courses</h1>
-          <p className="page-sub">{t.school ? `${t.school.name} courses` : 'My own courses'} · {t.spaceCourses.length} course{t.spaceCourses.length === 1 ? '' : 's'}</p>
+          <p className="page-sub">{t.spaceCourses.length} course{t.spaceCourses.length === 1 ? '' : 's'}</p>
         </div>
         <span className="flex flex-wrap gap-2">
           <input className="auth-input mt-0 w-56" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses" />
@@ -65,7 +65,7 @@ export default function TeacherCourses() {
       <SpaceTabs space={t.space} schools={t.schools} onPick={(s) => { setAdding(false); t.setSpace(s); }} />
       {!t.loading && !t.canTeachHere && (
         <p className="mb-4 rounded-lg border border-amber-500/50 px-3 py-2 text-sm text-amber-200">
-          {t.school ? 'You can\'t add courses in this school (not a teacher here, or no active plan).' : 'Verify your teacher account to add courses.'}
+          Verify your teacher account to add courses.
         </p>
       )}
 

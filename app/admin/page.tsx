@@ -21,17 +21,14 @@ export default function AdminHome() {
   if (!o) return <main className="page text-slate-400">Loading…</main>;
 
   const waiting = [
-    { n: o.open_enquiries, label: 'school enquiries to answer', href: '/admin/approvals' },
     { n: o.pending_verifications, label: 'teacher verifications', href: '/admin/approvals' },
     { n: o.pending_packages, label: 'teacher package requests', href: '/admin/approvals' },
-    { n: o.pending_school_plans, label: 'school plan requests', href: '/admin/approvals' },
     { n: o.pending_admins, label: 'admin requests', href: '/admin/admins' },
   ];
   const totalWaiting = waiting.reduce((s, w) => s + w.n, 0);
   const tiles = [
     { n: o.students, label: 'students', href: '/admin/students' },
     { n: o.teachers, label: 'teachers', href: '/admin/teachers' },
-    { n: o.schools, label: 'schools', href: '/admin/organizations' },
     { n: o.courses, label: 'courses', href: '/admin/courses' },
     { n: o.exams, label: 'exams', href: '/admin/courses' },
     { n: o.live_exams, label: 'exams running now', href: '/admin/courses', cls: o.live_exams ? 'text-green-400' : '' },
@@ -75,10 +72,8 @@ export default function AdminHome() {
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {[
           { href: '/admin/students', title: 'Students', text: 'Find, disable or delete student accounts.' },
-          { href: '/admin/teachers', title: 'Teachers', text: 'Individual teachers and school staff; verification and schools.' },
-          { href: '/admin/organizations', title: 'Organizations', text: 'Schools: status, plans, members. Open one to manage it.' },
+          { href: '/admin/teachers', title: 'Teachers', text: 'Teachers and their verification.' },
           { href: '/admin/courses', title: 'Courses', text: 'Every course; open it for its terms, sections and exams.' },
-          { href: '/admin/approvals', title: 'Approvals', text: 'Enquiries, new schools, teacher checks, packages, plans.' },
           { href: '/admin/admins', title: 'Platform admins', text: 'Who runs WASABI, and admin requests.' },
         ].map((c) => (
           <Link key={c.href} href={c.href} className="group rounded-xl border p-4 transition hover:border-blue-500/60" style={{ background: 'var(--surface)' }}>

@@ -58,12 +58,13 @@ export function useTeacherSpace() {
     window.history.replaceState(null, '', u.toString());
   };
 
-  const schools = (account?.schools ?? []).filter((s) => s.status === 'active');
-  const school = space === 'personal' ? null : schools.find((s) => s.id === space) ?? null;
+  // schools are no longer part of WASABI: every course and exam of the teacher is in one place
+  const schools: TSchool[] = [];
+  const school: TSchool | null = null;
   const verified = account?.verification?.status === 'approved';
-  const canTeachHere = school ? school.isTeacher && school.orgStatus === 'active' && !!school.plan : verified;
-  const inSpace = <T extends { org_id: string | null }>(x: T) => (school ? x.org_id === school.id : !x.org_id);
-  const spaceQuery = space === 'personal' ? '' : `?space=${encodeURIComponent(space)}`;
+  const canTeachHere = verified;
+  const inSpace = <T extends { org_id: string | null }>(x: T) => Boolean(x);
+  const spaceQuery = '';
 
   return {
     exams, courses, account, loading, error, setError, reload: load,
@@ -75,7 +76,8 @@ export function useTeacherSpace() {
 
 // My own courses | each school (only shown when the teacher teaches in a school too)
 export function SpaceTabs({ space, schools, onPick }: { space: string; schools: TSchool[]; onPick: (s: string) => void }) {
-  if (schools.length === 0) return null;
+  // no schools any more: nothing to switch between
+  if (schools.length >= 0) return null;
   return (
     <nav className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b" aria-label="Where you teach">
       {[{ id: 'personal', label: 'My own courses' }, ...schools.map((s) => ({ id: s.id, label: s.name }))].map((t) => (

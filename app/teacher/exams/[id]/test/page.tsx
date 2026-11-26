@@ -386,7 +386,7 @@ export default function TestRun() {
           <div className="stat"><b className="block text-2xl">{score} / {autoMax}</b><span className="text-xs text-slate-400">marked automatically</span></div>
           <div className="stat"><b className="block text-2xl">{toMark}</b><span className="text-xs text-slate-400">points you mark (paragraphs)</span></div>
           <div className="stat"><b className="block text-2xl">{rows.filter((r) => isAnswered(r.p.q, r.a)).length} / {rows.length}</b><span className="text-xs text-slate-400">answered</span></div>
-          <div className="stat"><b className="block text-2xl">{quiet ? monitor.warnings : `${monitor.warnings} / ${rules.warningsBeforeSerious}`}</b><span className="text-xs text-slate-400">{quiet ? 'warnings recorded (not shown to students)' : 'warnings before serious'}</span></div>
+          <div className="stat"><b className="block text-2xl">{monitor.warnings}</b><span className="text-xs text-slate-400">{quiet ? 'events recorded (not shown to students)' : 'events recorded'}</span></div>
         </div>
 
         {/* what next */}

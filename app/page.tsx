@@ -44,7 +44,7 @@ export default function Home() {
         <h1 className="text-5xl font-extrabold tracking-tight text-blue-500 sm:text-6xl">WASABI</h1>
         <p className="mt-3 text-lg text-gray-300 sm:text-xl">AI-proctored online exams</p>
         <p className="mt-4 max-w-2xl text-center text-gray-400">
-          A complete exam system for schools and training centres: build exams, let students take them securely from
+          A complete exam system for teachers and their classes: build exams, let students take them securely from
           anywhere, and get fair, evidence-backed results without watching every screen yourself.
         </p>
 

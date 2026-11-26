@@ -8,34 +8,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MODE_LABEL } from '@/utils/examRules';
 import { examPhase, PHASE_BADGE } from '@/utils/examPhase';
-import { SpaceTabs, useTeacherSpace, whenText, type TSchool } from '@/components/TeacherSpace';
+import { SpaceTabs, useTeacherSpace, whenText } from '@/components/TeacherSpace';
 
-// "School X invites you as teacher": accept (you join; its courses get their own tab) or decline
-function InviteCard({ school, onDone }: { school: TSchool; onDone: (text: string) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const roles = [school.isAdmin && 'school admin', school.isTeacher && 'teacher'].filter(Boolean).join(' and ');
-  async function answer(action: 'accept' | 'decline') {
-    setBusy(true); setErr(null);
-    const r = await fetch(`/api/schools/${school.id}/invitation`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
-    const d = await r.json().catch(() => ({}));
-    setBusy(false);
-    if (r.ok) onDone(d.message); else setErr(d.error ?? 'Could not answer');
-  }
-  return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/50 px-4 py-3" style={{ background: 'rgb(37 99 235 / 0.08)' }}>
-      <span className="min-w-0 text-sm">
-        🏫 <b className="text-slate-100">{school.name}</b> invites you to join as <b>{roles}</b>.
-        <span className="block text-xs text-slate-400">If you accept, its courses get their own tab here and use the school&apos;s plan. Your own courses stay as they are.</span>
-        {err && <span className="block text-xs text-red-400">{err}</span>}
-      </span>
-      <span className="flex gap-2">
-        <button disabled={busy} onClick={() => answer('decline')} className="btn">Decline</button>
-        <button disabled={busy} onClick={() => answer('accept')} className="auth-button mt-0 w-auto px-4">Accept</button>
-      </span>
-    </div>
-  );
-}
 
 // small line icons
 const Icon = ({ d }: { d: string[] }) => (
@@ -51,7 +25,6 @@ const ICON = {
 
 export default function TeacherDashboard() {
   const t = useTeacherSpace();
-  const [inviteMsg, setInviteMsg] = useState<string | null>(null);
   // the clock for Upcoming / Ongoing (moves on by itself, so an exam leaves the list when it is over)
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(i); }, []);
@@ -76,11 +49,7 @@ export default function TeacherDashboard() {
       </div>
 
       {/* only when something needs an answer */}
-      {(t.account?.schools ?? []).filter((s) => s.status === 'invited').map((s) => (
-        <InviteCard key={s.id} school={s} onDone={(text) => { setInviteMsg(text); t.reload(); }} />
-      ))}
-      {inviteMsg && <p className="mb-4 rounded-lg border px-3 py-2 text-sm text-green-400">{inviteMsg}</p>}
-      {t.account && !t.school && !t.verified && (
+      {t.account && !t.verified && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/60 px-4 py-3 text-sm" style={{ background: 'var(--surface)' }}>
           {t.account.verification?.status === 'pending'
             ? <p className="text-amber-300">Your teacher verification is waiting for approval.</p>

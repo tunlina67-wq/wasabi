@@ -47,7 +47,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     if (!token || hashToken(token) !== attempt.session_token) return bad('Not in this exam', 403);
 
     const rules: Record<string, any> = resolveRules(isMode(attempt.mode) ? attempt.mode : 'light', attempt.rules);
-    const limit = Number(rules.warningsBeforeSerious ?? 3);
     const quiet = isQuietMode(attempt.mode); // Light test: recorded, never shown to the student
 
     const [[{ n }]]: any = await conn.execute(
@@ -70,9 +69,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       }
       await logEvent(conn, attempt.id, ev.type, level, cleanDetails(ev.details));
       recorded.push(ev.type);
-      if (counts && !quiet && warnings === limit) {
-        await logEvent(conn, attempt.id, 'warnings_limit', 'serious', { warnings, limit });
-      }
     }
 
     // Full serious: leaving fullscreen pauses the exam until the teacher approves
@@ -88,7 +84,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     }
     return NextResponse.json(quiet
       ? { warnings: 0, limit: null, messages: [], recorded, locked, serious: false }
-      : { warnings, limit, messages, recorded, locked, serious: anySerious });
+      : { warnings, limit: null, messages, recorded, locked, serious: anySerious });
   } finally {
     await conn.end();
   }

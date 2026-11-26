@@ -67,3 +67,25 @@ export function parseOpenBookFile(v: unknown): { ok: true; name: string; mime: s
   const name = String(f?.name ?? 'document').replace(/[^\w.\- ]/g, '_').slice(0, 200) || 'document';
   return { ok: true, name, mime: 'text/html', data };
 }
+
+// ---- open-book files are only for the exam itself: deleted once it is over ----
+// "Over": closed (by the teacher, or by itself after the late hand-in period), or its writing time (and late hand-in
+// period, if any) has passed. Students' answers and results are not touched. Runs with the overdue sweep (utils/overdue.ts)
+// and when the teacher closes an exam. Drafts are left alone (the teacher may still be preparing them, even with past dates).
+export async function purgeOpenBookFiles(conn: any, examIds?: string[]): Promise<number> {
+  const { examTimes, lateUntil } = await import('@/utils/attempt');
+  const [rows]: any = await conn.execute(
+    `SELECT e.id, e.status, e.start_time, e.end_time, e.duration_minutes, e.rules, e.mode, e.is_practice
+       FROM exams e WHERE e.is_practice = 0 AND e.status <> 'draft' AND EXISTS (SELECT 1 FROM exam_notes n WHERE n.exam_id = e.id AND n.student_id IS NULL)
+       ${examIds?.length ? `AND e.id IN (${examIds.map(() => '?').join(',')})` : ''} LIMIT 500`, examIds ?? []);
+  let purged = 0;
+  for (const e of rows) {
+    const t = examTimes(e);
+    const until = lateUntil(e) ?? t?.deadline ?? null;
+    const over = e.status === 'closed' || (until !== null && Date.now() > until.getTime() + 60_000);
+    if (!over) continue;
+    const [r]: any = await conn.execute(`DELETE FROM exam_notes WHERE exam_id = ? AND student_id IS NULL`, [e.id]);
+    purged += Number(r.affectedRows ?? 0);
+  }
+  return purged;
+}

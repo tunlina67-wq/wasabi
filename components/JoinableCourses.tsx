@@ -78,8 +78,8 @@ export default function JoinableCourses({ courses, onJoined, onAsked, showTeache
             <li key={c.id} className="space-y-2 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0"><b>{c.code}</b> · {c.name}
-                  {(showTeacher || c.school_name || c.semester) && (
-                    <span className="block text-xs text-slate-400">{[showTeacher && c.teacher_name, c.school_name, c.semester].filter(Boolean).join(' · ')}</span>
+                  {(showTeacher || c.semester) && (
+                    <span className="block text-xs text-slate-400">{[showTeacher && c.teacher_name, c.semester].filter(Boolean).join(' · ')}</span>
                   )}
                 </span>
                 {done && st ? <span className={`badge shrink-0 ${STATE[st].cls}`}>{STATE[st].text}</span> : null}

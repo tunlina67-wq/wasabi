@@ -174,7 +174,7 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
               <div className="px-5 pb-4 pt-3">
                 <p className="flex items-center gap-2 text-sm text-slate-300">
                   <span className="course-avatar" aria-hidden>{initials(c.teacher_name || '?')}</span>
-                  <span className="min-w-0 truncate">{c.teacher_name}{c.school_name ? <span className="text-slate-500"> · {c.school_name}</span> : null}</span>
+                  <span className="min-w-0 truncate">{c.teacher_name}</span>
                 </p>
                 {st && (
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs text-slate-400" style={{ borderColor: 'var(--line)' }}>

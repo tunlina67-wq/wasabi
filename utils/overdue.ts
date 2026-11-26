@@ -9,6 +9,7 @@
 // itself and every paper still open is handed in, stamped at the end of the period. The teacher can also close it earlier.
 import { examTimes, lateUntil } from '@/utils/attempt';
 import { finalizeAttempt } from '@/utils/grading';
+import { purgeOpenBookFiles } from '@/utils/examNotes';
 
 export const SUBMIT_GRACE_MS = 15000; // the student's own auto-submit gets this long to arrive first
 
@@ -36,6 +37,8 @@ export async function closeOverdueAttempts(
 ): Promise<number> {
   if (only.examIds && only.examIds.length === 0) return 0;
   await closeEndedLateExams(conn, only);
+  // the open-book files of exams that are over (closed, or past their writing / late hand-in time)
+  await purgeOpenBookFiles(conn, only.examIds).catch((e) => console.warn('[open-book files]', e));
 
   const where = ['a.status = \'in_progress\'', 'e.is_practice = 0', 'e.start_time IS NOT NULL', 'e.start_time < ?'];
   const args: unknown[] = [new Date()];

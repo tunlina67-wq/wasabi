@@ -8,7 +8,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import JoinCourse, { type CourseStats, type OpenCourse } from '@/components/JoinCourse';
-import JoinSchool from '@/components/JoinSchool';
 
 type Exam = {
   id: string; title: string; description: string | null; durationMinutes: number;
@@ -337,11 +336,10 @@ export default function StudentDashboard() {
     return list;
   }, [schools, exams]);
   const activeSpace = tabs.some((t) => t.id === space) ? space : 'personal';
-  const school = schools.find((s) => s.id === activeSpace) ?? null;
 
   if (loading) return <main className="page"><p className="opacity-70">Loading…</p></main>;
 
-  const mine = exams.filter((e) => e.space === activeSpace).map((e) => ({ e, p: phaseOf(e, now) }));
+  const mine = exams.map((e) => ({ e, p: phaseOf(e, now) })); // one place: every course's exams
   const order: Phase[] = ['live', 'ready', 'upcoming', 'unscheduled'];
   // a paper still open after the time (late hand-ins allowed) stays here, on top, until it is handed in
   const current = mine.filter((x) => (order.includes(x.p) || (x.e.myStatus === 'in_progress' && x.p === 'ended')) && !done(x.e)).sort((a, b) => order.indexOf(a.p) - order.indexOf(b.p)
@@ -354,7 +352,6 @@ export default function StudentDashboard() {
   for (const { e } of mine) courseStats[e.course.id] ??= { upcoming: 0, done: 0, next: null };
   for (const { e } of current) { const st = courseStats[e.course.id]; st.upcoming++; if (!st.next) st.next = { title: e.title, when: e.startTime ? when(e.startTime) : 'time not set' }; }
   for (const { e } of past) courseStats[e.course.id].done++;
-  const countIn = (id: string) => exams.filter((e) => e.space === id && !done(e) && ['live', 'ready', 'upcoming'].includes(phaseOf(e, now))).length;
 
   return (
     <main className="page">
@@ -390,21 +387,19 @@ export default function StudentDashboard() {
             <div className="mx-auto max-w-2xl">
               <div className="text-center">
                 <span className="join-hero-icon" aria-hidden><Icon d={ICONS.join} /></span>
-                <h2 className="mt-3 text-2xl font-bold text-white">Join a course or school</h2>
-                <p className="mt-1 text-sm text-slate-300/80">Got an invite link from your teacher? Just open it. Otherwise, find your course, your teacher or your school here.</p>
+                <h2 className="mt-3 text-2xl font-bold text-white">Join a course</h2>
+                <p className="mt-1 text-sm text-slate-300/80">Got an invite link from your teacher? Just open it. Otherwise, find your course or your teacher here.</p>
               </div>
-              <div className="seg-tabs mx-auto mt-5" role="tablist" aria-label="Join" style={{ '--at': ['course', 'teacher', 'school'].indexOf(joinTab) } as React.CSSProperties}>
+              <div className="seg-tabs seg-tabs-2 mx-auto mt-5" role="tablist" aria-label="Join" style={{ '--at': ['course', 'teacher'].indexOf(joinTab) } as React.CSSProperties}>
                 <span className="seg-tabs-pill" aria-hidden />
-                {([['course', 'Course', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z|m20 20-3.5-3.5'], ['teacher', 'Teacher ID', 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z|M9 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z|M14 10h4|M14 14h3'], ['school', 'School', 'M3 21h18|M5 21V10l7-5 7 5v11|M10 21v-5h4v5']] as const).map(([k, label, d]) => (
+                {([['course', 'Course', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z|m20 20-3.5-3.5'], ['teacher', 'Teacher ID', 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z|M9 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z|M14 10h4|M14 14h3']] as const).map(([k, label, d]) => (
                   <button key={k} role="tab" aria-selected={joinTab === k} onClick={() => setJoinTab(k)} className="seg-tab">
                     <Icon d={d.split('|')} /> {label}
                   </button>
                 ))}
               </div>
               <div className="join-hero-body mt-4">
-                {joinTab === 'school'
-                  ? <JoinSchool formOnly onJoined={() => setJoinedTick((t) => t + 1)} />
-                  : <JoinCourse key={joinTab} view="join" findBy={joinTab} onJoined={() => setJoinedTick((t) => t + 1)} />}
+                <JoinCourse key={joinTab} view="join" findBy={joinTab === 'teacher' ? 'teacher' : 'course'} onJoined={() => setJoinedTick((t) => t + 1)} />
               </div>
             </div>
           </section>
@@ -430,22 +425,6 @@ export default function StudentDashboard() {
       )}
 
       {view !== 'join' && <>
-      {/* personal and school courses never mix: one tab each */}
-      {tabs.length > 1 && (
-        <div className="mb-5 flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Personal or school">
-          {tabs.map((t) => {
-            const n = countIn(t.id);
-            return (
-              <button key={t.id} role="tab" aria-selected={activeSpace === t.id} onClick={() => pickSpace(t.id)}
-                className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${activeSpace === t.id ? 'border-blue-500 text-slate-100' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>
-                {t.id === 'personal' ? '👤' : '🏫'} {t.label}
-                {t.waiting && <span className="badge badge-warn">waiting</span>}
-                {n > 0 && <span className="badge badge-info">{n}</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
       {view === 'exams' && openCourse && (
         <CourseView course={openCourse} now={now} onBack={() => setOpenCourse(null)}
           upcoming={current.filter((x) => x.e.course.id === openCourse.id)}
@@ -456,18 +435,11 @@ export default function StudentDashboard() {
           {nothingYet && !hideWelcome && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-blue-500/30 px-4 py-3 text-sm" style={{ background: 'rgb(37 99 235 / 0.08)' }}>
               <span className="min-w-0 flex-1 text-slate-300">
-                👋 <b className="text-slate-100">New here?</b> Join your school (<button onClick={() => { pickView('join'); setJoinTab('school'); }} className="text-blue-300 underline">Join &amp; find → School</button>), then your courses
-                (your teacher&apos;s invite link, or Join &amp; find → Course / Teacher ID). Your exams then appear here.
+                👋 <b className="text-slate-100">New here?</b> Join your courses: open your teacher&apos;s invite link, or use
+                <button onClick={() => pickView('join')} className="mx-1 text-blue-300 underline">Join &amp; find</button>(course code or Teacher ID). Your exams then appear here.
               </span>
               <button onClick={dismissWelcome} className="text-slate-400 hover:text-slate-200" aria-label="Hide this tip" title="Hide">✕</button>
             </div>
-          )}
-          {school && (
-            <p className="rounded-lg border px-3 py-2 text-sm text-slate-300" style={{ background: 'var(--surface)' }}>
-              🏫 <b className="text-slate-100">{school.name}</b>
-              {school.status === 'pending' ? ' · your request is waiting for the school admins'
-                : school.studentNo ? ` · student ID ${school.studentNo}` : ''}
-            </p>
           )}
 
           {/* ---------- the upcoming exams: a stack of cards, coloured by how near they are ---------- */}
@@ -481,7 +453,7 @@ export default function StudentDashboard() {
 
           <section>
             <h2 className="mb-3 text-lg font-semibold">My courses</h2>
-            <JoinCourse view="mine" refreshKey={joinedTick} space={activeSpace} stats={courseStats}
+            <JoinCourse view="mine" refreshKey={joinedTick} stats={courseStats}
               onOpen={(c) => { setOpenCourse(c); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
           </section>
         </div>

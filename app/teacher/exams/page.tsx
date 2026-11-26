@@ -44,11 +44,11 @@ export default function TeacherExams() {
       <div className="mb-5 mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Exams</h1>
-          <p className="page-sub">{t.school ? `${t.school.name}` : 'My own courses'} · new exams are added inside a course</p>
+          <p className="page-sub">New exams are added inside a course</p>
         </div>
         <span className="flex flex-wrap gap-2">
           <input className="auth-input mt-0 w-56" placeholder="Search exams" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search exams" />
-          {!t.school && <button onClick={practice} className="btn">🧪 Practice exam</button>}
+          <button onClick={practice} className="btn">🧪 Practice exam</button>
         </span>
       </div>
 

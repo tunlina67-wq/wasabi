@@ -42,7 +42,7 @@ export default function AdminCoursesPage() {
   }
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const shown = (data?.courses ?? []).filter((c) => kind === 'all' || (kind === 'school' ? !!c.school_name : !c.school_name));
+  const shown = (data?.courses ?? []).filter((c) => kind === 'all' || Boolean(c));
   return (
     <main className="page space-y-5">
       <div>
@@ -53,13 +53,10 @@ export default function AdminCoursesPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="flex flex-1 flex-wrap gap-2">
-          <input className="auth-input max-w-md" placeholder="Course code or name, teacher name or email, school" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+          <input className="auth-input max-w-md" placeholder="Course code or name, teacher name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
           <button className="auth-button w-auto px-5">Search</button>
         </form>
         <div className="seg" role="group" aria-label="Kind">
-          {(['all', 'individual', 'school'] as const).map((k) => (
-            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === 'all' ? 'All' : k === 'school' ? 'School' : 'Individual'}</button>
-          ))}
         </div>
       </div>
 
@@ -78,7 +75,6 @@ export default function AdminCoursesPage() {
                   <div className="text-sm">{c.teacher_name}</div>
                   <div className="flex gap-2 text-xs text-slate-400">{c.teacher_email}<Link href={`/t/${c.teacher_id}`} className="underline">profile</Link></div>
                 </td>
-                <td>{c.school_name ? <span className="badge badge-accent">{c.school_name}</span> : <span className="badge">individual</span>}</td>
                 <td className="text-sm">{c.active_batch ?? <span className="text-slate-500">none</span>}<div className="text-xs text-slate-500">{c.batches} batch{c.batches === 1 ? '' : 'es'}</div></td>
                 <td className="text-right tabular-nums">{c.exam_count}</td>
                 <td className="text-right tabular-nums">{c.students}</td>

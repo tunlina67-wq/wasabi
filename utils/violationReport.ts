@@ -61,7 +61,10 @@ const CONTEXT = new Set([
   'pause_reason_given', 'pause_approved', 'pause_denied', // shown inside the fullscreen-exit row instead
   'returned', 'focus_blip', 'face_back', 'camera_on', 'camera_uncovered', 'voice_stopped', 'screen_share_started',
   'camera_snapshot', 'screen_snapshot', 'submitted', 'auto_submitted', 'reviewed', 'banned',
+  'warnings_limit', // the old warning limit (removed): not a violation of its own
 ]);
+// recorded as serious under the old warning limit; now they are warnings (never serious)
+const NEVER_SERIOUS = new Set(['select_blocked', 'focus_lost']);
 
 const EXTRA_LABEL: Record<string, string> = {
   focus_blip: 'Window lost focus briefly (6 s or less, nothing else happened)', idle_no_input: 'No keyboard or mouse for 40 s', idle_head_down: 'Head down / face out of view, no keyboard or mouse for 30 s', system_key: 'Pressed a system key', connection_lost: 'Technical issue: lost connection (not cheating)', heartbeat_gap: 'Technical issue: no sign of the browser for a while',
@@ -232,7 +235,7 @@ export function buildReport(input: ReportInput): Report {
       id: e.id, timeUtc: iso(e.created_at)!,
       studentNo: student.studentNo ?? null, studentName: student.name,
       exam: exam.title, set: attempt.set, mode: exam.mode, demo,
-      type: e.type, label: labelOf(e.type), level: REVIEW_TYPES.has(e.type) ? 'review' : e.level,
+      type: e.type, label: labelOf(e.type), level: REVIEW_TYPES.has(e.type) ? 'review' : NEVER_SERIOUS.has(e.type) && e.level === 'serious' ? 'warning' : e.level,
       signal: signalText(d), activeFunctions: activeLabels,
       snapshotId: snap?.id ?? null, snapshotKind: snap?.kind ?? null,
       cameraSnapshotId: cameraNear(e, snap?.id ?? null),
@@ -262,7 +265,7 @@ export function buildReport(input: ReportInput): Report {
     },
     runSummary: {
       functions: FUNCTIONS.map((f) => ({ key: f.key, label: f.label, on: f.rule === null || Boolean(rules[f.rule]), events: count(f.types) })),
-      warningLimit: typeof rules.warningsBeforeSerious === 'number' ? rules.warningsBeforeSerious : null,
+      warningLimit: null, // there is no warning limit any more
       totals,
       attempts: Object.fromEntries(Object.entries(ATTEMPT_COUNTERS).map(([k, c]) => [k, count([...c.types])])) as AttemptCounts,
     },

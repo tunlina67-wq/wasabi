@@ -137,6 +137,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         snapshots: Boolean(r.cameraSnapshots || r.screenSnapshots),
         identityPhotos: Boolean(r.identityPhotos),
         honestyPledge: Boolean(r.honestyPledge),
+        requireFullscreen: Boolean(r.requireFullscreen),
+        screenShare: Boolean(r.screenSnapshots), // the exam asks to share the screen first (then fullscreen)
         // a Light test has no waiting room and no exam code: students start it themselves once it has started
         light: exam.mode === 'light' && !exam.is_practice,
         forwardOnly: Boolean(r.forwardOnly),

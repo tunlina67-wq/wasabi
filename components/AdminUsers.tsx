@@ -17,7 +17,7 @@ type User = {
 
 export type Tab = 'student' | 'teacher' | 'org' | 'admin';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'student', label: 'Students' }, { id: 'teacher', label: 'Teachers' }, { id: 'org', label: 'Organizations' }, { id: 'admin', label: 'Admins' },
+  { id: 'student', label: 'Students' }, { id: 'teacher', label: 'Teachers' }, { id: 'admin', label: 'Admins' },
 ];
 type OrgRow = {
   id: string; name: string; email_domain: string | null; status: string; created_at: string; founder_name: string | null; founder_email: string | null;
@@ -26,7 +26,7 @@ type OrgRow = {
 
 const TITLE: Record<Tab, { title: string; sub: string }> = {
   student: { title: 'Students', sub: 'Every student account. Open the Teachers or Organizations page for the others.' },
-  teacher: { title: 'Teachers', sub: 'Individual teachers and school staff, with their verification and schools.' },
+  teacher: { title: 'Teachers', sub: 'Teachers, with their verification.' },
   org: { title: 'Organizations', sub: 'Schools on WASABI: status, plan and members. Open one to manage it.' },
   admin: { title: 'Platform admins', sub: 'Accounts that run WASABI, and admin requests waiting for approval.' },
 };
@@ -132,13 +132,12 @@ function Row({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; onAct
           <div className="mt-1 flex flex-wrap gap-1">
             {u.verification === 'approved' ? <span className="badge badge-ok">individual · verified</span>
               : u.verification === 'pending' ? <span className="badge badge-warn">verification waiting</span>
-              : u.schools ? <span className="badge">school only</span> : <span className="badge">not verified</span>}
-            {u.schools && <span className="badge badge-accent">{u.schools}</span>}
+              : <span className="badge">not verified</span>}
             <span className="badge">{u.courses ?? 0} course(s)</span>
             <Link href={`/t/${u.id}`} className="badge hover:text-white">profile ↗</Link>
           </div>
         )}
-        {u.role === 'student' && u.schools && <div className="mt-1"><span className="badge badge-accent">{u.schools}</span></div>}
+
         {!Number(u.email_verified) && <div className="text-xs text-amber-500">email not verified yet</div>}
       </td>
       <td className="p-2 text-sm capitalize">

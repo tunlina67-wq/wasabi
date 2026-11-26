@@ -3,7 +3,6 @@
 // Make test accounts (student / teacher / school admin) without real email addresses, put them in any organization
 // (or none, to test joining one), and sign in as them. Signed in, the app looks exactly as that user sees it.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
 
 type Account = {
   id: string; name: string; email: string; role: 'student' | 'teacher'; status: string; created_at: string; courses: number; enrolled: number;
@@ -13,8 +12,8 @@ type Org = { id: string; name: string; internal: boolean };
 type Kind = 'student' | 'teacher' | 'school_admin';
 const EMPTY = { kind: 'student' as Kind, name: '', orgId: '', alsoTeaches: false, schoolTeacher: true, studentNo: '', pro: true };
 const KIND_HINT: Record<Kind, string> = {
-  student: 'Leave the organization empty to test joining a school (join code or search) and courses (invite links).',
-  teacher: 'Without an organization: an individual teacher (can still ask to join a school). With one: a teacher of that school.',
+  student: 'A student account: join courses with an invite link, a course code or a Teacher ID.',
+  teacher: 'A teacher account with its own courses and exams.',
   school_admin: 'Runs the chosen school: members, lists, join requests, courses. Pick the organization.',
 };
 
@@ -70,10 +69,8 @@ export default function TestAccountsPage() {
   if (error) return <main className="page"><p className="text-red-400">{error}</p></main>;
   if (!data) return <main className="page text-slate-400">Loading…</main>;
 
-  const isSchoolAdmin = (a: Account) => a.schools.some((s) => s.roles.includes('school admin'));
   const groups: { title: string; list: Account[] }[] = [
-    { title: 'School admins', list: data.accounts.filter((a) => a.role === 'teacher' && isSchoolAdmin(a)) },
-    { title: 'Teachers', list: data.accounts.filter((a) => a.role === 'teacher' && !isSchoolAdmin(a)) },
+    { title: 'Teachers', list: data.accounts.filter((a) => a.role === 'teacher') },
     { title: 'Students', list: data.accounts.filter((a) => a.role === 'student') },
   ];
 
@@ -92,30 +89,16 @@ export default function TestAccountsPage() {
         <h2 className="text-lg font-semibold sm:col-span-2 lg:col-span-4">New test account</h2>
         <label><span className="text-sm">Kind</span>
           <select className="auth-input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as Kind })}>
-            <option value="student">Student</option><option value="teacher">Teacher</option><option value="school_admin">School admin</option>
+            <option value="student">Student</option><option value="teacher">Teacher</option>
           </select>
         </label>
         <label className="lg:col-span-2"><span className="text-sm">Name</span>
           <input className="auth-input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })}
             placeholder={f.kind === 'student' ? 'Aye Aye' : f.kind === 'teacher' ? 'Ko Ko' : 'Daw Mya'} required maxLength={100} />
         </label>
-        <label><span className="text-sm">Organization{f.kind === 'school_admin' ? '' : ' (optional)'}</span>
-          <select className="auth-input" value={f.orgId} onChange={(e) => setF({ ...f, orgId: e.target.value })}>
-            <option value="">{f.kind === 'school_admin' ? 'Choose…' : 'None (not in a school yet)'}</option>
-            {data.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}{o.internal ? ' (internal)' : ''}</option>)}
-          </select>
-        </label>
         <p className="text-xs text-slate-400 sm:col-span-2 lg:col-span-4">{KIND_HINT[f.kind]}</p>
-        {f.kind === 'school_admin' && (
-          <label className="flex items-center gap-1.5 text-sm sm:col-span-2"><input type="checkbox" checked={f.alsoTeaches} onChange={(e) => setF({ ...f, alsoTeaches: e.target.checked })} /> Also a teacher in the school</label>
-        )}
         {f.kind !== 'student' && (
           <label className="flex items-center gap-1.5 text-sm sm:col-span-2"><input type="checkbox" checked={f.pro} onChange={(e) => setF({ ...f, pro: e.target.checked })} /> Verified with a Pro plan for own courses (otherwise verified, Free plan)</label>
-        )}
-        {f.kind === 'student' && f.orgId && (
-          <label><span className="text-sm">Student ID in the school</span>
-            <input className="auth-input" value={f.studentNo} onChange={(e) => setF({ ...f, studentNo: e.target.value })} maxLength={30} placeholder="S1001" />
-          </label>
         )}
         <div className="flex items-end sm:col-span-2 lg:col-span-4">
           <button disabled={busy} className="auth-button w-auto px-6">{busy ? 'Creating…' : 'Create test account'}</button>
@@ -128,16 +111,11 @@ export default function TestAccountsPage() {
           {g.list.length === 0 ? <p className="text-sm text-slate-400">None yet.</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Account</th><th>Organizations</th><th>Use</th><th></th></tr></thead>
+                <thead><tr><th>Account</th><th>Use</th><th></th></tr></thead>
                 <tbody>
                   {g.list.map((a) => (
                     <tr key={a.id}>
                       <td><div className="font-semibold text-slate-100">{a.name}</div><div className="font-mono text-xs text-slate-500">{a.email}</div></td>
-                      <td className="text-sm">
-                        {a.schools.length === 0 ? <span className="text-slate-500">not in a school</span> : a.schools.map((s) => (
-                          <div key={s.id}>{s.name} <span className="text-xs text-slate-400">· {s.roles.join(' + ')}{s.studentNo ? ` · ${s.studentNo}` : ''}</span></div>
-                        ))}
-                      </td>
                       <td className="text-xs text-slate-400">{a.role === 'teacher' ? `${a.courses} course(s)` : `${a.enrolled} course(s)`}</td>
                       <td className="whitespace-nowrap text-right">
                         <button onClick={() => signInAs(a)} className="auth-button w-auto px-3 py-1 text-sm">Sign in as →</button>
@@ -151,10 +129,6 @@ export default function TestAccountsPage() {
           )}
         </section>
       ))}
-      <p className="text-sm text-slate-400">
-        Tip: to test a brand-new school, <Link href="/admin/approvals?create=1" className="underline">create an organization</Link>, then make a
-        School admin for it here. Make students and teachers without a school, sign in as them and ask to join with the school’s join code.
-      </p>
     </main>
   );
 }

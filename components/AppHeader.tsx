@@ -97,7 +97,7 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
                 <button onClick={() => setOpen(!open)} aria-expanded={open} className="btn">👁 View as ▾</button>
                 {open && (
                   <div className="absolute right-0 mt-2 w-72 rounded-xl border p-1.5 shadow-2xl" style={{ background: 'var(--surface)' }} role="menu">
-                    <p className="px-3 pb-1 pt-2 text-xs text-slate-400">Try every part of WASABI with your own test accounts in <b>WASABI Company</b>. Only this tab switches.</p>
+                    <p className="px-3 pb-1 pt-2 text-xs text-slate-400">Try every part of WASABI with your own test accounts. Only this tab switches.</p>
                     {VIEWS.map((v) => (
                       <button key={v.view} role="menuitem" disabled={busy} onClick={() => switchTo(v.view)}
                         className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">

@@ -59,7 +59,6 @@ export function useExamMonitor(examId: string, rules: Rules | null, active: bool
     if (preview) {
       const batch = queue.current.splice(0);
       const r = rulesRef.current ?? {};
-      const limit = Number(r.warningsBeforeSerious ?? 3);
       const got: LoggedEvent[] = [];
       const msgs: string[] = [];
       let serious = false;
@@ -75,9 +74,10 @@ export function useExamMonitor(examId: string, rules: Rules | null, active: bool
       setRecorded((x) => [...new Set([...x, ...got.map((g) => g.type)])]);
       if (msgs.length) {
         const n = previewWarnings.current;
-        setWarning(serious || n > limit
+        void n;
+        setWarning(serious
           ? `${msgs[msgs.length - 1]} This would be recorded as SERIOUS for the teacher.`
-          : `${msgs[msgs.length - 1]} This would be recorded for the teacher. Warning ${n} of ${limit}.`);
+          : `${msgs[msgs.length - 1]} This would be recorded for the teacher as a warning.`);
       }
       return;
     }
@@ -102,9 +102,9 @@ export function useExamMonitor(examId: string, rules: Rules | null, active: bool
       if (d.locked) setLockSignal((n) => n + 1);
       if (d.messages?.length) {
         const last = d.messages[d.messages.length - 1];
-        setWarning(d.serious || d.warnings > d.limit
+        setWarning(d.serious
           ? `${last} This is recorded as SERIOUS for your teacher.`
-          : `${last} This is recorded for your teacher. Warning ${d.warnings} of ${d.limit}.`);
+          : `${last} This is recorded for your teacher.`);
       }
     } catch {
       queue.current.unshift(...batch);
@@ -283,7 +283,8 @@ export function useExamMonitor(examId: string, rules: Rules | null, active: bool
       // double / triple click it, or press Ctrl+A. Answer boxes, buttons, links and options are left alone.
       const inControl = (t: EventTarget | null) => {
         const el = t instanceof Element ? t : (t as Node | null)?.parentElement;
-        return Boolean(el?.closest('input, textarea, select, button, a, label, summary, [contenteditable="true"], [role="button"], [role="radio"], [role="checkbox"], [role="option"]'));
+        // [data-exam-viewer]: an open-book picture / PDF page; dragging there moves the page around, it is not selecting
+        return Boolean(el?.closest('input, textarea, select, button, a, label, summary, [contenteditable="true"], [role="button"], [role="radio"], [role="checkbox"], [role="option"], [data-exam-viewer]'));
       };
       let downAt: { x: number; y: number } | null = null;
       listen(document, 'mousedown', (e: MouseEvent) => {

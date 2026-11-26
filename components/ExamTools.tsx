@@ -34,7 +34,7 @@ export function ExamToolPanel({ examId, tool, onClose, preview = false }: { exam
   if (!tool) return null;
   const title = tool === 'files' ? 'Open-book files' : tool === 'notes' ? 'Note sheet' : tool === 'calc' ? 'Calculator' : 'Scratch paper';
   return (
-    <aside className="fixed bottom-0 right-0 top-0 z-[44] flex w-full flex-col border-l shadow-2xl sm:w-[420px]" style={{ background: 'var(--surface)' }}
+    <aside className={`fixed bottom-0 right-0 top-0 z-[44] flex w-full flex-col border-l shadow-2xl ${tool === 'files' ? 'sm:w-[min(640px,55vw)]' : 'sm:w-[420px]'}`} style={{ background: 'var(--surface)' }}
       aria-label={title}>
       <div className="flex items-center justify-between border-b px-4 py-3">
         <h2 className="font-semibold">{title}</h2>

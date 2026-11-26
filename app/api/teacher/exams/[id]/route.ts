@@ -10,6 +10,7 @@ import { teachingAccess, checkModeAndRules } from '@/utils/plans';
 import { checkSections, setExamSections, examSectionChoices } from '@/utils/access';
 import { notifyMany } from '@/utils/notify';
 import { finalizeAttempt } from '@/utils/grading';
+import { purgeOpenBookFiles } from '@/utils/examNotes';
 
 import { EXAM_AUDIENCE_SQL, courseAccess, examAccess, isStaff } from '@/utils/access';
 import { audit } from '@/utils/audit';
@@ -130,6 +131,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         const [open]: any = await conn.execute(
           `SELECT id, question_order FROM exam_attempts WHERE exam_id = ? AND status = 'in_progress'`, [id]);
         for (const a of open) { await finalizeAttempt(conn, a, new Date(), true); handedIn++; }
+        await purgeOpenBookFiles(conn, [id]); // open-book files were for the exam only
       }
 
       // tell every student in the course (once per exam; re-publishing doesn't send it again)

@@ -12,7 +12,7 @@ const ROLE_TITLE: Record<string, string> = {
 };
 
 const ROLE_HINT: Record<string, string> = {
-  student: "Take exams in your courses and schools.",
+  student: "Take exams in your courses.",
   teacher: "Create courses and exams for your students.",
 };
 

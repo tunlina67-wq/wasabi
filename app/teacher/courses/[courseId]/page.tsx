@@ -154,7 +154,7 @@ export default function CoursePage() {
           className="text-sm underline">← {course.access === 'platform_admin' ? 'All courses' : 'Dashboard'}</Link>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-blue-400">{course.orgName ?? 'My own course'}{active ? ` · running: ${active.name}` : ''}</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-blue-400">Course{active ? ` · running: ${active.name}` : ''}</p>
             <h1 className="page-title">{course.code} – {course.name}</h1>
             {course.description && <p className="page-sub">{course.description}</p>}
           </div>

@@ -429,7 +429,7 @@ export default function TakeExam() {
               : 'Choose "Entire screen" in the next window. A few random pictures of your screen are saved for your teacher.'}
             {snaps.share === 'stopped' && ' Stopping is recorded.'}
           </p>
-          <button onClick={snaps.startShare} className="auth-button px-6 py-2">Share entire screen</button>
+          <button onClick={snaps.startShare} className="auth-button w-auto px-6 py-2">Share entire screen</button>
         </div>
       )}
 
@@ -449,9 +449,10 @@ export default function TakeExam() {
       {/* fullscreen required: the paper is hidden until they go back */}
       {monitor.needFullscreen && (
         <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
-          <p className="text-xl font-bold">This exam must be taken in fullscreen.</p>
-          <p className="opacity-80">Leaving fullscreen is recorded and shown to your teacher.</p>
-          <button onClick={monitor.enterFullscreen} className="auth-button px-6 py-2">Enter fullscreen</button>
+          <span className="text-4xl" aria-hidden>⛶</span>
+          <p className="text-xl font-bold">This exam is taken in fullscreen</p>
+          <p className="max-w-md opacity-80">Press the button to continue: your browser needs one click to go fullscreen. Leaving fullscreen later is recorded and shown to your teacher.</p>
+          <button onClick={monitor.enterFullscreen} className="auth-button w-auto px-8 py-2.5">Go fullscreen</button>
         </div>
       )}
       {net.offline && (

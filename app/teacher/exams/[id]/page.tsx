@@ -1099,14 +1099,13 @@ Answer: Bangkok, Krung Thep
                   {sMode === 'light' ? (
                     <p className="rounded-lg border p-3 text-sm text-slate-400" style={{ background: 'var(--surface-2)' }}>
                       🔕 <b className="text-slate-200">Light test is quiet:</b> students are never shown warnings or a warning count, there is no warning
-                      limit and no rejoin limit. Everything is still recorded for you, each at its own level.
+                      rejoin limit, and screenshots, system keys or blocked copy / paste are only warnings. Everything is still recorded for you.
                     </p>
                   ) : (
-                    <label className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="text-slate-400">Warnings before a student is flagged as serious</span>
-                      <input type="number" min={1} max={10} className="auth-input mt-0 w-20" value={sRules.warningsBeforeSerious}
-                        onChange={(e) => setSRules({ ...sRules, warningsBeforeSerious: Number(e.target.value) })} />
-                    </label>
+                    <p className="rounded-lg border p-3 text-sm text-slate-400" style={{ background: 'var(--surface-2)' }}>
+                      🔴 <b className="text-slate-200">Serious</b>: leaving the tab or fullscreen, screenshots, system keys, blocked copy / paste, printing.
+                      🟡 <b className="text-slate-200">Warnings</b> (never serious): trying to select text, short focus loss, allowed copies and pastes.
+                    </p>
                   )}
                 </div>
               ) : (
