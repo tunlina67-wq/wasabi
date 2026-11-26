@@ -2,7 +2,9 @@
 // app/admin/approvals/page.tsx   (platform admins)
 // Teacher accounts to approve: each request with the teacher's CV (and certificate), approve or reject with a reason.
 // A teacher can use WASABI only after this approval.
-import { useCallback, useEffect, useState } from 'react';
+// Account changes (?show=changes): a new email, a new password or deleting the account, asked for on /profile.
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { downloadSecure } from '@/components/SecureImg';
 
 type Req = {
@@ -11,14 +13,19 @@ type Req = {
   cv_name: string | null; has_cv: boolean; decided_by_name: string | null;
 };
 type NotSent = { id: string; name: string; email: string; created_at: string };
+type Change = {
+  id: string; name: string; email: string; role: string; pending_email: string | null; pw: boolean;
+  change_requested_at: string | null; delete_requested_at: string | null; courses: number; attempts: number;
+};
 const when = (s: string | null) => (s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
-export default function Approvals() {
-  const [data, setData] = useState<{ verifications: Req[]; notSent: NotSent[] } | null>(null);
+function Approvals() {
+  const first = useSearchParams().get('show') === 'changes' ? 'changes' : 'pending';
+  const [data, setData] = useState<{ verifications: Req[]; notSent: NotSent[]; changes: Change[] } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [show, setShow] = useState<'pending' | 'decided'>('pending');
+  const [show, setShow] = useState<'pending' | 'decided' | 'changes'>(first);
 
   const load = useCallback(async () => {
     const r = await fetch('/api/admin/approvals', { cache: 'no-store' }).catch(() => null);
@@ -42,18 +49,50 @@ export default function Approvals() {
     load();
   }
 
+  // an email / password change: approve or reject; a deletion: reject, or approve = delete the account
+  async function change(c: Change, what: 'email' | 'password' | 'delete', action: 'approve' | 'reject') {
+    const label = what === 'email' ? `the new email ${c.pending_email}` : what === 'password' ? 'the new password' : 'deleting the account';
+    let reason: string | null = null;
+    if (action === 'reject') {
+      reason = prompt(`Why not ${label} for ${c.name}? They see this on their bell and by email (you can leave it empty).`);
+      if (reason === null) return;
+    } else if (what !== 'delete' && !confirm(`Approve ${label} for ${c.name} (${c.email})? They are logged out and log in again with it.`)) return;
+    if (action === 'approve' && what === 'delete' && !confirm(`Delete ${c.name} (${c.email}) for good? This cannot be undone.`)) return;
+    setBusy(c.id + what); setNotice(null);
+    let r: Response | null; let d: any;
+    if (action === 'approve' && what === 'delete') {
+      r = await fetch(`/api/admin/users/${encodeURIComponent(c.id)}`, { method: 'DELETE' }).catch(() => null);
+      d = r ? await r.json().catch(() => ({})) : {};
+      if (r?.status === 409 && d.needsForce && confirm(d.error)) {
+        r = await fetch(`/api/admin/users/${encodeURIComponent(c.id)}?force=1`, { method: 'DELETE' }).catch(() => null);
+        d = r ? await r.json().catch(() => ({})) : {};
+      }
+    } else {
+      r = await fetch('/api/admin/approvals', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, what, action, reason }) }).catch(() => null);
+      d = r ? await r.json().catch(() => ({})) : {};
+    }
+    setBusy(null);
+    setNotice(r?.ok
+      ? { ok: true, text: action === 'reject' ? `${c.name} was told: not approved.` : what === 'delete' ? `${c.name}’s account is deleted.` : `${c.name}: ${label} is active.` }
+      : { ok: false, text: d.error ?? 'Not saved' });
+    load();
+  }
+
   if (error) return <main className="page"><p className="text-red-400">{error}</p></main>;
   if (!data) return <main className="page"><p className="text-slate-400">Loading…</p></main>;
   const pending = data.verifications.filter((v) => v.status === 'pending');
   const decided = data.verifications.filter((v) => v.status !== 'pending');
   const list = show === 'pending' ? pending : decided;
+  const changes = data.changes ?? [];
 
   return (
     <main className="page max-w-4xl">
-      <h1 className="page-title">Teacher approvals</h1>
-      <p className="page-sub">A teacher can use WASABI only after you approve them. Open their CV, then approve, or reject with a reason they can act on.</p>
+      <h1 className="page-title">Approvals</h1>
+      <p className="page-sub">{show === 'changes'
+        ? 'People asking for a new email or password, or to delete their account. Nothing changes until you approve.'
+        : 'A teacher can use WASABI only after you approve them. Open their CV, then approve, or reject with a reason they can act on.'}</p>
 
-      <div className="seg-tabs seg-tabs-2 mt-5" role="tablist" style={{ '--at': show === 'pending' ? 0 : 1 } as React.CSSProperties}>
+      <div className="seg-tabs mt-5" role="tablist" style={{ '--at': show === 'pending' ? 0 : show === 'decided' ? 1 : 2 } as React.CSSProperties}>
         <span className="seg-tabs-pill" aria-hidden />
         <button role="tab" aria-selected={show === 'pending'} onClick={() => setShow('pending')} className="seg-tab">
           Waiting <span className={pending.length ? 'seg-tab-count' : 'seg-tab-num'} style={pending.length ? { background: '#f59e0b', color: '#1c1917' } : undefined}>{pending.length}</span>
@@ -61,10 +100,63 @@ export default function Approvals() {
         <button role="tab" aria-selected={show === 'decided'} onClick={() => setShow('decided')} className="seg-tab">
           Decided <span className="seg-tab-num">{decided.length}</span>
         </button>
+        <button role="tab" aria-selected={show === 'changes'} onClick={() => setShow('changes')} className="seg-tab">
+          Account changes <span className={changes.length ? 'seg-tab-count' : 'seg-tab-num'} style={changes.length ? { background: '#f59e0b', color: '#1c1917' } : undefined}>{changes.length}</span>
+        </button>
       </div>
       {notice && <p className={`mt-4 rounded-lg border px-3 py-2 text-sm ${notice.ok ? 'border-green-600/50 text-green-300' : 'border-red-500/50 text-red-300'}`}>{notice.ok ? '✓ ' : ''}{notice.text}</p>}
 
-      {list.length === 0 ? (
+      {show === 'changes' ? (changes.length === 0 ? (
+        <div className="empty-state mt-5">
+          <span className="empty-state-icon" aria-hidden>✓</span>
+          <p className="font-semibold text-slate-200">No account changes waiting</p>
+          <p className="mt-1 text-sm text-slate-400">New requests also show in your 🔔.</p>
+        </div>
+      ) : (
+        <ul className="mt-5 space-y-3">
+          {changes.map((c) => (
+            <li key={c.id} className={`verify-card ${c.delete_requested_at ? 'verify-no' : 'verify-wait'}`}>
+              <b className="block text-lg text-white">{c.name}</b>
+              <span className="block text-sm text-slate-400">{c.email}</span>
+              <span className="block text-xs text-slate-500">
+                <span className="capitalize">{c.role}</span>
+                {c.role === 'teacher' ? ` · ${c.courses} course${c.courses === 1 ? '' : 's'}` : ` · ${c.attempts} exam attempt${c.attempts === 1 ? '' : 's'}`}
+              </span>
+              <ul className="mt-3 space-y-2">
+                {c.pending_email && (
+                  <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm" style={{ background: 'var(--surface-2)' }}>
+                    <span>✉️ New email: <b className="text-white">{c.pending_email}</b> <span className="text-xs text-slate-500">asked {when(c.change_requested_at)}</span></span>
+                    <span className="flex gap-2">
+                      <button disabled={busy === c.id + 'email'} onClick={() => change(c, 'email', 'reject')} className="btn btn-danger px-3 py-1 text-sm">Reject…</button>
+                      <button disabled={busy === c.id + 'email'} onClick={() => change(c, 'email', 'approve')} className="auth-button mt-0 w-auto px-4 py-1 text-sm">✓ Approve</button>
+                    </span>
+                  </li>
+                )}
+                {c.pw && (
+                  <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm" style={{ background: 'var(--surface-2)' }}>
+                    <span>🔒 New password <span className="text-xs text-slate-500">asked {when(c.change_requested_at)}</span></span>
+                    <span className="flex gap-2">
+                      <button disabled={busy === c.id + 'password'} onClick={() => change(c, 'password', 'reject')} className="btn btn-danger px-3 py-1 text-sm">Reject…</button>
+                      <button disabled={busy === c.id + 'password'} onClick={() => change(c, 'password', 'approve')} className="auth-button mt-0 w-auto px-4 py-1 text-sm">✓ Approve</button>
+                    </span>
+                  </li>
+                )}
+                {c.delete_requested_at && (
+                  <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/40 px-3 py-2 text-sm" style={{ background: 'var(--surface-2)' }}>
+                    <span>🗑️ Delete the account <span className="text-xs text-slate-500">asked {when(c.delete_requested_at)}</span>
+                      {c.role === 'teacher' && c.courses > 0 && <span className="block text-xs text-amber-300">Owns {c.courses} course{c.courses === 1 ? '' : 's'}: move or delete them first (Courses).</span>}
+                    </span>
+                    <span className="flex gap-2">
+                      <button disabled={busy === c.id + 'delete'} onClick={() => change(c, 'delete', 'reject')} className="btn px-3 py-1 text-sm">Keep the account…</button>
+                      <button disabled={busy === c.id + 'delete'} onClick={() => change(c, 'delete', 'approve')} className="btn btn-danger px-3 py-1 text-sm">Delete account</button>
+                    </span>
+                  </li>
+                )}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )) : list.length === 0 ? (
         <div className="empty-state mt-5">
           <span className="empty-state-icon" aria-hidden>✓</span>
           <p className="font-semibold text-slate-200">{show === 'pending' ? 'Nobody is waiting' : 'Nothing decided in the last 60 days'}</p>
@@ -107,7 +199,7 @@ export default function Approvals() {
         </ul>
       )}
 
-      {data.notSent.length > 0 && (
+      {show !== 'changes' && data.notSent.length > 0 && (
         <details className="ev-fold mt-6">
           <summary>Teachers who have not sent a request yet <span className="ev-fold-n">{data.notSent.length}</span></summary>
           <ul className="mt-2 divide-y text-sm">
@@ -119,4 +211,8 @@ export default function Approvals() {
       )}
     </main>
   );
+}
+
+export default function Page() {
+  return <Suspense fallback={<main className="page"><p className="text-slate-400">Loading…</p></main>}><Approvals /></Suspense>;
 }

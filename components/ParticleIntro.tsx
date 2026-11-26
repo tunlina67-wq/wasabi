@@ -1,7 +1,9 @@
 'use client';
-// components/ParticleIntro.tsx — the start page's opening: a laptop picture made of thousands of coloured particles.
-// It assembles, then its right side keeps blowing away into drifting dust (more as you scroll), the mouse pushes the
-// particles aside, and a few points carry small coordinate labels joined by thin lines. Plain <canvas>, no library.
+// components/ParticleIntro.tsx — the start page's opening: a laptop photo whose left side is the real picture and whose
+// right side dissolves into thousands of coloured particles. The particles fly in, the photo fades in over them, then
+// the right side keeps blowing away into drifting dust (more as you scroll, while the photo fades back to particles).
+// The mouse pushes particles aside, and a few points carry small coordinate labels joined by thin lines.
+// The shiny floor's reflection under the laptop is cut away. Plain <canvas>, no library.
 // People who ask for less motion see the picture still, with the dust frozen.
 import { useEffect, useRef, useState } from 'react';
 
@@ -14,11 +16,28 @@ type P = {
   sx: number; sy: number;      // where it flies in from
   vx: number; vy: number;      // drift direction once it blows away
   ox: number; oy: number;      // pushed aside by the mouse (springs back)
+  m: number;                   // how much the real photo covers this point (1 = photo, 0 = particles only)
   seed: number;
 };
 
-const LABELS = 11;
-const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+const LABELS = 7;
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const ease = (t: number) => 1 - Math.pow(1 - clamp01(t), 3);
+const smooth = (a: number, b: number, t: number) => { const k = clamp01((t - a) / (b - a)); return k * k * (3 - 2 * k); };
+
+// where the laptop ends at the bottom (as a share of the picture's height, for a share u of its width): its front edge
+// is a V (left corner, the middle front, the right corner). Below it is the floor's reflection, which is left out.
+function floorAt(u: number) {
+  if (u < 0.24) return 0.79;
+  if (u < 0.52) return 0.79 + ((u - 0.24) / 0.28) * 0.115;
+  return Math.max(0.75, 0.905 - ((u - 0.52) / 0.32) * 0.125);
+}
+// how much of the real photo shows at (u, v): all of it on the left, none past ~70 % of the width, a grainy edge
+function photoMask(u: number, v: number, grain: number) {
+  const across = 1 - smooth(0.4, 0.7, u + grain * 0.09);
+  const down = 1 - smooth(floorAt(u) - 0.025, floorAt(u) + 0.005, v);
+  return across * down;
+}
 
 export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASABI', subtitle = 'AI-proctored online exams' }:
   { src?: string; title?: string; subtitle?: string }) {
@@ -37,6 +56,8 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
     let labels: number[] = [];
     let img: HTMLImageElement | null = null;
     let buf: ImageData | null = null;
+    let photo: HTMLCanvasElement | null = null; // the real picture, already faded out to the right and at the floor
+    let photoAt = { x: 0, y: 0 };
     const mouse = { x: -9999, y: -9999 };
     let scroll = 0;
     const t0 = performance.now();
@@ -56,7 +77,27 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
       off.width = Math.round(dw); off.height = Math.round(dh);
       const o = off.getContext('2d', { willReadFrequently: true })!;
       o.drawImage(img, 0, 0, off.width, off.height);
-      const px = o.getImageData(0, 0, off.width, off.height).data;
+      const shot = o.getImageData(0, 0, off.width, off.height);
+      const px = shot.data;
+      // the photo layer: the same pixels, see-through where the particles take over and below the laptop
+      const masked = o.createImageData(off.width, off.height);
+      for (let y = 0; y < off.height; y++) {
+        for (let x = 0; x < off.width; x++) {
+          const i = (y * off.width + x) * 4;
+          const u = x / off.width, v = y / off.height;
+          // the picture's black backdrop and its edges are see-through, so no rectangle shows against the page
+          const dark = smooth(6, 30, Math.max(px[i], px[i + 1], px[i + 2]));
+          const edge = smooth(0, 0.08, u) * smooth(0, 0.08, v) * smooth(0, 0.05, 1 - u);
+          const m = photoMask(u, v, Math.random() - 0.5) * dark * edge;
+          masked.data[i] = px[i]; masked.data[i + 1] = px[i + 1]; masked.data[i + 2] = px[i + 2];
+          masked.data[i + 3] = Math.round(m * 255);
+        }
+      }
+      photo = document.createElement('canvas');
+      photo.width = off.width; photo.height = off.height;
+      photo.getContext('2d')!.putImageData(masked, 0, 0);
+      photoAt = { x: Math.round(left), y: Math.round(top) };
+
       // about 70 000 particles on a big screen, fewer on a small one
       const step = Math.max(1, Math.round(Math.sqrt((off.width * off.height) / (W < 700 ? 26000 : 70000))));
       parts = [];
@@ -64,35 +105,38 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
         for (let x = 0; x < off.width; x += step) {
           const i = (y * off.width + x) * 4;
           const r = px[i], g = px[i + 1], b = px[i + 2];
+          const u = x / off.width, v = y / off.height;
+          if (v > floorAt(u) + 0.01) continue;                          // the floor's reflection: no particles
           const lum = (r + g + b) / 3;
           if (lum < 26 && Math.random() > 0.03) continue; // the black background stays empty (a few specks of dust)
           const hx = left + x + (Math.random() - 0.5) * step;
           const hy = top + y + (Math.random() - 0.5) * step;
-          const u = x / off.width;
           const a = Math.random() * Math.PI * 2;
           parts.push({
             hx, hy, x: hx, y: hy, z: Math.random() * 2 - 1,
             // lift dark colours a little so the shape reads, and add a cool glow like a point cloud
-            r: Math.min(255, r * 1.15 + 14), g: Math.min(255, g * 1.15 + 16), b: Math.min(255, b * 1.2 + 26),
-            when: Math.min(1, Math.max(0, 1 - u + (Math.random() - 0.5) * 0.55)),
+            r: Math.min(255, r * 1.1 + 10), g: Math.min(255, g * 1.1 + 12), b: Math.min(255, b * 1.15 + 20),
+            when: clamp01(1 - u + (Math.random() - 0.5) * 0.3),
             sx: hx + Math.cos(a) * (200 + Math.random() * W * 0.5), sy: hy + Math.sin(a) * (200 + Math.random() * H * 0.5),
             vx: 0.6 + Math.random() * 1.4, vy: (Math.random() - 0.62) * 0.9,
-            ox: 0, oy: 0, seed: Math.random() * 1000,
+            ox: 0, oy: 0, m: photoMask(u, v, 0), seed: Math.random() * 1000,
           });
         }
       }
-      // label points: spread over the picture and the dust (right side first)
+      // label points: bright points where the photo turns into dust, kept apart so the labels never overlap
       labels = [];
-      const pool = parts.filter((p) => p.r + p.g + p.b > 300);
+      const pool = parts.filter((p) => p.r + p.g + p.b > 300 && p.m < 0.6);
       for (let k = 0; k < LABELS && pool.length; k++) {
-        const want = (k / (LABELS - 1)) * 0.45; // on the eroding (right) side and in the dust
-        let best = 0, bestD = Infinity;
-        for (let t = 0; t < 60; t++) {
+        const want = 0.05 + (k / (LABELS - 1)) * 0.4;
+        let best = -1, bestD = Infinity;
+        for (let t = 0; t < 120; t++) {
           const i = Math.floor(Math.random() * pool.length);
-          const d = Math.abs(pool[i].when - want);
+          const q = pool[i];
+          if (labels.some((j) => Math.abs(parts[j].hy - q.hy) < 34 && Math.abs(parts[j].hx - q.hx) < 200)) continue;
+          const d = Math.abs(q.when - want);
           if (d < bestD) { bestD = d; best = i; }
         }
-        labels.push(parts.indexOf(pool[best]));
+        if (best >= 0) labels.push(parts.indexOf(pool[best]));
       }
     }
 
@@ -106,6 +150,8 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
       // how much of the picture (from the right) is streaming away: rises after the build to about a third, breathes
       // a little, and grows as the page scrolls. The rest keeps its shape.
       const level = still ? 0.35 : Math.min(1.1, Math.min(1, Math.max(0, (t - 1.8) / 2.2)) * 0.34 + 0.04 * Math.sin(t * 0.6) + scroll * 0.9);
+      // the real photo fades in over the particles once they are home, and back out as the page scrolls
+      const photoA = (still ? 1 : ease((t - 1.1) / 1.1)) * clamp01(1 - scroll * 1.6);
       const cx = W / 2, cy = H / 2;
       for (let n = 0; n < parts.length; n++) {
         const p = parts[n];
@@ -124,8 +170,9 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
         // the build: from scattered to home
         x = p.sx + (x - p.sx) * build;
         y = p.sy + (y - p.sy) * build;
-        // depth parallax: the scene sways gently
-        x += p.z * Math.sin(t * 0.35) * 6;
+        // depth parallax: the dust sways gently (not under the photo, so the two stay lined up)
+        const cover = p.m * photoA;
+        x += p.z * Math.sin(t * 0.35) * 6 * (1 - cover);
         // the mouse pushes particles aside (they spring back)
         const dx = x + p.ox - mouse.x, dy = y + p.oy - mouse.y;
         const dd = dx * dx + dy * dy;
@@ -134,8 +181,11 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
         x += p.ox; y += p.oy;
         p.x = x; p.y = y;
         const ix = x | 0, iy = y | 0;
-        if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1 || fade <= 0.02) continue;
-        const a = fade * (0.62 + (p.z + 1) * 0.22) * build;
+        // under the photo a particle is hidden, unless it is streaming away or the mouse knocked it out of place
+        const loose = Math.max(gone * 3, Math.min(1, Math.hypot(p.ox, p.oy) / 8));
+        const show = 1 - cover * (1 - Math.min(1, loose));
+        if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1 || fade <= 0.02 || show <= 0.02) continue;
+        const a = fade * show * (0.55 + (p.z + 1) * 0.2) * build;
         // dust turns cooler and brighter as it leaves (the white haze in the reference)
         const k = Math.min(1, gone * 1.6);
         const r = p.r * (1 - k) + 210 * k, g = p.g * (1 - k) + 220 * k, b = p.b * (1 - k) + 255 * k;
@@ -148,6 +198,11 @@ export default function ParticleIntro({ src = '/intro/laptop.jpg', title = 'WASA
         }
       }
       ctx!.putImageData(buf, 0, 0);
+      if (photo && photoA > 0.01) {
+        ctx!.globalAlpha = photoA;
+        ctx!.drawImage(photo, photoAt.x, photoAt.y);
+        ctx!.globalAlpha = 1;
+      }
 
       // the labels: corner brackets, a number and the point's position (x y z, -1…1), joined by thin lines
       if (build > 0.95 && W > 520) {

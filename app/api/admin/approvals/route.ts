@@ -1,7 +1,9 @@
 // app/api/admin/approvals/route.ts   (platform admins only)
-// Teacher accounts to approve. A teacher can use WASABI only after a platform admin approves their request (CV attached).
-//   GET   → requests waiting, and the ones decided in the last 60 days
-//   PATCH { id: userId, action: 'approve' | 'reject', reason? } → decide (a rejection needs a reason, the teacher sees it)
+// Teacher accounts to approve, and account changes people asked for.
+//   GET   → teacher requests (waiting, and decided in the last 60 days) and the account changes waiting
+//   PATCH { id: userId, action: 'approve' | 'reject', reason? } → decide a teacher (a rejection needs a reason)
+//         { id: userId, what: 'email' | 'password' | 'delete', action: 'approve' | 'reject', reason? } → an account change.
+//         (Approving a deletion is DELETE /api/admin/users/[id]: it checks what the account still owns.)
 // The teacher is told on their bell and by email. The CV / certificate: GET /api/admin/verifications/[userId]/certificate.
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
@@ -9,6 +11,8 @@ import { getUserFromRequest } from '@/utils/auth';
 import { requireAdmin } from '@/utils/roles';
 import { audit } from '@/utils/audit';
 import { notify } from '@/utils/notify';
+import { revokeUserSessions } from '@/utils/auth';
+import { sendMail, runInBackground } from '@/utils/mailer';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
@@ -33,9 +37,17 @@ export async function GET(req: NextRequest) {
         WHERE u.role = 'teacher' AND u.sandbox_owner_id IS NULL AND u.status = 'active'
           AND NOT EXISTS (SELECT 1 FROM teacher_verifications v WHERE v.user_id = u.id)
         ORDER BY u.created_at DESC LIMIT 100`);
+    // people asking to change their email or password, or to delete their account
+    const [changes]: any = await conn.execute(
+      `SELECT id, name, email, role, pending_email, pending_password_hash IS NOT NULL AS pw, change_requested_at, delete_requested_at,
+              (SELECT COUNT(*) FROM courses c WHERE c.teacher_id = users.id) AS courses,
+              (SELECT COUNT(*) FROM exam_attempts a WHERE a.student_id = users.id) AS attempts
+         FROM users WHERE pending_email IS NOT NULL OR pending_password_hash IS NOT NULL OR delete_requested_at IS NOT NULL
+        ORDER BY COALESCE(delete_requested_at, change_requested_at) LIMIT 200`);
     return NextResponse.json({
       verifications: verifications.map((v: any) => ({ ...v, has_cert: !!Number(v.has_cert), has_cv: !!Number(v.has_cv) })),
       notSent,
+      changes: changes.map((c: any) => ({ ...c, pw: !!Number(c.pw), courses: Number(c.courses), attempts: Number(c.attempts) })),
     }, { headers: { 'Cache-Control': 'no-store' } });
   } finally {
     await conn.end();
@@ -50,6 +62,7 @@ export async function PATCH(req: NextRequest) {
   const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 255) || null : null;
   const id = String(body.id ?? '');
   if (body.action !== 'approve' && body.action !== 'reject') return bad('Unknown action');
+  if (body.what) return accountChange(session, id, body.what, body.action, reason);
   if (body.action === 'reject' && !reason) return bad('Write a reason, so the teacher knows what to fix');
 
   const conn = await getConnection();
@@ -75,6 +88,57 @@ export async function PATCH(req: NextRequest) {
       }).catch(() => {});
     }
     await audit(conn, { id: admin.id, role: 'admin' }, `teacher_verification_${body.action}`, { type: 'user', id }, { email: v.email, reason });
+    return NextResponse.json({ ok: true });
+  } finally {
+    await conn.end();
+  }
+}
+
+// an email / password change, or a deletion request: approve (email, password) or reject (any; the person is told why)
+async function accountChange(session: { id: string; role: string }, id: string, what: string, action: string, reason: string | null) {
+  if (!['email', 'password', 'delete'].includes(what)) return bad('Unknown request');
+  if (what === 'delete' && action === 'approve') return bad('Approve a deletion with Delete on the account', 400);
+  const conn = await getConnection();
+  try {
+    const auth = await requireAdmin(session, conn);
+    if ('error' in auth) return auth.error;
+    const admin = auth.user;
+    const [[u]]: any = await conn.execute(
+      `SELECT id, name, email, pending_email, pending_password_hash, delete_requested_at FROM users WHERE id = ?`, [id]);
+    if (!u) return bad('Not found', 404);
+    const waiting = what === 'email' ? u.pending_email : what === 'password' ? u.pending_password_hash : u.delete_requested_at;
+    if (!waiting) return bad('There is no such request waiting', 409);
+    const mails: { to: string; subject: string; text: string }[] = [];
+    const label = what === 'email' ? 'email change' : what === 'password' ? 'password change' : 'account deletion';
+
+    if (action === 'approve' && what === 'email') {
+      const [taken]: any = await conn.execute(`SELECT 1 FROM users WHERE LOWER(email) = ? AND id <> ? LIMIT 1`, [u.pending_email, id]);
+      if (taken.length) return bad('Another account now uses that email: reject this request', 409);
+      await conn.execute(`UPDATE users SET email = ?, email_verified_at = NOW(), pending_email = NULL WHERE id = ?`, [u.pending_email, id]);
+      const text = `Hi ${u.name},
+
+Your WASABI login email is now ${u.pending_email} (it was ${u.email}). Log in with the new address.
+
+If you did not ask for this, reply to this email.`;
+      mails.push({ to: u.email, subject: 'Your WASABI email was changed', text }, { to: u.pending_email, subject: 'Your WASABI email was changed', text });
+    } else if (action === 'approve' && what === 'password') {
+      await conn.execute(`UPDATE users SET password_hash = pending_password_hash, pending_password_hash = NULL WHERE id = ?`, [id]);
+      mails.push({ to: u.email, subject: 'Your WASABI password was changed', text: `Hi ${u.name},
+
+Your new password is active now. Use it next time you log in.` });
+    } else {
+      // reject: the request goes, the person is told why
+      const col = what === 'email' ? 'pending_email' : what === 'password' ? 'pending_password_hash' : 'delete_requested_at';
+      await conn.execute(`UPDATE users SET ${col} = NULL WHERE id = ?`, [id]);
+    }
+    await conn.execute(`UPDATE users SET change_requested_at = NULL WHERE id = ? AND pending_email IS NULL AND pending_password_hash IS NULL`, [id]);
+    await notify(conn, id, action === 'approve'
+      ? { type: 'account_change_ok', title: `Your ${label} is approved`, body: what === 'email' ? `Log in with ${u.pending_email} from now on.` : 'Use your new password next time you log in.', link: '/profile' }
+      : { type: 'account_change_no', title: `Your ${label} was not approved`, body: reason ? `The admin wrote: ${reason}` : 'You can ask again on your profile.', link: '/profile' },
+      { email: action !== 'approve' }).catch(() => {});
+    await audit(conn, { id: admin.id, role: 'admin' }, `account_${what}_${action}`, { type: 'user', id }, { email: u.email, to: what === 'email' ? u.pending_email : undefined, reason });
+    if (action === 'approve') revokeUserSessions(id); // they log in again with the new email / password
+    for (const m of mails) runInBackground(() => sendMail(m), 'approvals: change email failed');
     return NextResponse.json({ ok: true });
   } finally {
     await conn.end();
