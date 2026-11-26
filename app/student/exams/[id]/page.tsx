@@ -1,6 +1,7 @@
 'use client';
 // app/student/exams/[id]/page.tsx  (the waiting room) 
 
+import TeacherWarning from '@/components/TeacherWarning';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -300,6 +301,8 @@ export default function ReadyRoom() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+      {/* a warning from the teacher or a proctor, also while waiting to start */}
+      <TeacherWarning examId={id} active={!!s.sameBrowser && !!s.attempt && ['ready', 'late_waiting', 'in_progress'].includes(s.attempt.status)} />
       <Link href="/student/dashboard" className="text-sm underline">← My exams</Link>
 
       {practice && (

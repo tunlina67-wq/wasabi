@@ -2,6 +2,7 @@
 //   POST { action: 'allow_late', studentId }     → personal one-time late code
 //   POST { action: 'reconnect_code', studentId } → personal one-time reconnect code
 //   POST { action: 'ban', studentId, reason }    → remove from the exam
+//   POST { action: 'warn', studentId, message }  → a warning shown on the student's screen (and recorded)
 //   POST { action: 'unban', studentId }          → undo a ban
 //   POST { action: 'unlock', studentId, approve }→ a paused student: let back in, or end their exam
 //   POST { action: 'reset_fails', studentId }    → unlock a student who typed too many wrong codes
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const exam = await loadOwnExam(conn, id, user);
     if (!exam) return bad('Exam not found', 404);
     return await liveAction(conn, exam, studentId, body, { userId: user.id },
-      ['allow_late', 'reconnect_code', 'ban', 'unban', 'unlock', 'reset_fails']);
+      ['allow_late', 'reconnect_code', 'ban', 'unban', 'unlock', 'reset_fails', 'warn']);
   } finally {
     await conn.end();
   }

@@ -1,5 +1,6 @@
 'use client';
 // app/student/exams/[id]/take/page.tsx  (the exam paper)  
+import TeacherWarning from '@/components/TeacherWarning';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ExamToolButtons, ExamToolPanel } from '@/components/ExamTools';
@@ -112,21 +113,6 @@ export default function TakeExam() {
   const voice = useVoiceWatch(cam.stream, Boolean(rules?.voiceDetection) && running, monitor.report);
   const net = useConnection(id, running, paper?.student.email);
 
-  // a warning from the teacher or a proctor (live view → Warn): checked every 8 s, shown until "I understand"
-  const [teacherMsg, setTeacherMsg] = useState<{ id: number; message: string } | null>(null);
-  useEffect(() => {
-    if (!running) return;
-    let stop = false;
-    const check = () => fetch(`/api/student/exams/${id}/message`, { cache: 'no-store' }).then((r) => r.json())
-      .then((d) => { if (!stop && d?.warning) setTeacherMsg((m) => (m?.id === d.warning.id ? m : d.warning)); }).catch(() => {});
-    check();
-    const t = setInterval(check, 8000);
-    return () => { stop = true; clearInterval(t); };
-  }, [id, running]);
-  function readTeacherMsg() {
-    const m = teacherMsg; setTeacherMsg(null);
-    if (m) fetch(`/api/student/exams/${id}/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id }) }).catch(() => {});
-  }
 
   function followGoTo(d: any) {
     if (d.goTo === 'ready') { router.replace(`/student/exams/${id}`); return true; }
@@ -484,16 +470,8 @@ export default function TakeExam() {
         </div>
       )}
 
-      {teacherMsg && (
-        <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4" role="alertdialog" aria-labelledby="tw-title">
-          <div className="w-full max-w-md rounded-2xl border-2 border-amber-400 p-6 text-center shadow-2xl" style={{ background: 'var(--surface)' }}>
-            <p id="tw-title" className="text-lg font-bold text-amber-300">⚠ Warning from your teacher</p>
-            <p className="mt-3 whitespace-pre-wrap text-base text-slate-100">{teacherMsg.message}</p>
-            <p className="mt-3 text-xs text-slate-400">This warning is recorded. Your exam continues: your time keeps running.</p>
-            <button onClick={readTeacherMsg} className="auth-button mt-5 w-full">I understand</button>
-          </div>
-        </div>
-      )}
+      {/* a warning from the teacher or a proctor (live view → Warn) */}
+      <TeacherWarning examId={id} active={running} />
 
       {monitor.warning && (
         <div className="fixed inset-x-0 top-0 z-[55] bg-amber-400 p-3 text-center text-sm font-semibold text-black">
@@ -587,7 +565,7 @@ export default function TakeExam() {
                 </span>
               </div>
               <p className="mb-4 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-100">
-              {q.text} ({paper.isPractice || /serious/i.test(paper.exam.modeLabel) ? 'serious exam' : paper.exam.title})
+              {q.text}<span className="ml-2 whitespace-nowrap text-xs text-slate-500">Exam question {i + 1}</span>
                 {paper.trap && <span aria-hidden="true" style={{ fontSize: 0, lineHeight: 0, color: 'transparent' }}>{paper.trap}</span>}
               </p>
       {paper.isPractice && face.state !== 'off' && (
