@@ -2,6 +2,7 @@
 // GET ?q=&examId=&page= → every handed-in paper on WASABI, newest first: the student (name, ID, email), the exam and
 // its course, the mark out of the student's own paper, and whether the teacher still has answers to mark.
 // The paper itself (answers, evidence) opens on the normal attempt page, where a platform admin has full access.
+import { rangeSql } from '@/utils/dateRange';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
@@ -27,6 +28,8 @@ export async function GET(req: NextRequest) {
     const conds = ['a.submitted_at IS NOT NULL', 's.sandbox_owner_id IS NULL'];
     const args: any[] = [];
     if (examId) { conds.push('a.exam_id = ?'); args.push(examId); }
+    // handed in between ?from and ?to
+    const when = rangeSql('a.submitted_at', sp); conds.push(...when.sql); args.push(...when.args);
     if (q) {
       conds.push(`(LOWER(s.name) LIKE ? ESCAPE '!' OR LOWER(s.email) LIKE ? ESCAPE '!' OR LOWER(COALESCE(s.student_no, '')) LIKE ? ESCAPE '!'
                    OR LOWER(e.title) LIKE ? ESCAPE '!' OR LOWER(COALESCE(c.code, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE(c.name, '')) LIKE ? ESCAPE '!')`);

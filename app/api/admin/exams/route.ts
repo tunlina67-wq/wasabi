@@ -3,6 +3,7 @@
 // times, questions and how many students took it (and the class average of the handed-in papers). Papers of the
 // test accounts used for "View as" are not counted (as on the Grades tab).
 // Opening, editing and deleting go through the normal exam page, where a platform admin has full access.
+import { rangeSql } from '@/utils/dateRange';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
@@ -41,6 +42,8 @@ export async function GET(req: NextRequest) {
                    OR LOWER(u.name) LIKE ? ESCAPE '!' OR LOWER(u.email) LIKE ? ESCAPE '!')`);
       args.push(like, like, like, like, like);
     }
+    // the exam's day (its start, or when it was made if it has no start yet) between ?from and ?to
+    const when = rangeSql('COALESCE(e.start_time, e.created_at)', sp); conds.push(...when.sql); args.push(...when.args);
     if (phase !== 'all') { conds.push(PHASE[phase]); for (let i = 0; i < NOWS[phase]; i++) args.push(new Date()); }
     const from = `FROM exams e LEFT JOIN courses c ON c.id = e.course_id
                   JOIN users u ON u.id = COALESCE(c.teacher_id, e.teacher_id)

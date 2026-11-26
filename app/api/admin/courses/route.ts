@@ -2,6 +2,7 @@
 // GET ?q=&page= → every course on the platform, with its teacher and counts.
 // Its batches, sections and exams are on the course page.
 // Opening, editing and deleting go through the normal course / exam pages, where a platform admin has full access.
+import { rangeSql } from '@/utils/dateRange';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
@@ -20,11 +21,16 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, Number.parseInt(req.nextUrl.searchParams.get('page') ?? '1', 10) || 1);
     const all = req.nextUrl.searchParams.get('all') === '1'; // a report: every matching course (up to 10 000)
     const like = `%${q.replace(/[!%_]/g, (c) => '!' + c)}%`; // '!' is the LIKE escape character
-    const where = q
-      ? `WHERE (LOWER(c.code) LIKE ? ESCAPE '!' OR LOWER(c.name) LIKE ? ESCAPE '!' OR LOWER(u.name) LIKE ? ESCAPE '!'
-                OR LOWER(u.email) LIKE ? ESCAPE '!')`
-      : '';
-    const args = q ? [like, like, like, like] : [];
+    const conds: string[] = [];
+    const args: (string | Date)[] = [];
+    if (q) {
+      conds.push(`(LOWER(c.code) LIKE ? ESCAPE '!' OR LOWER(c.name) LIKE ? ESCAPE '!' OR LOWER(u.name) LIKE ? ESCAPE '!'
+                OR LOWER(u.email) LIKE ? ESCAPE '!')`);
+      args.push(like, like, like, like);
+    }
+    // created between ?from and ?to (components/DateRange.tsx)
+    const when = rangeSql('c.created_at', req.nextUrl.searchParams); conds.push(...when.sql); args.push(...when.args);
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
     const [[{ total }]]: any = await conn.execute(
       `SELECT COUNT(*) AS total FROM courses c JOIN users u ON u.id = c.teacher_id ${where}`, args);

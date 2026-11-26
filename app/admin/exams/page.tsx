@@ -8,6 +8,7 @@ import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'reac
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import ReportButton, { dateCell } from '@/components/ReportButton';
+import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 
 type Phase = 'draft' | 'upcoming' | 'live' | 'ended';
 type Exam = {
@@ -45,39 +46,47 @@ function ExamsTab({ showGrades }: { showGrades: (e: Exam) => void }) {
   const [q, setQ] = useState('');
   const [applied, setApplied] = useState('');
   const [phase, setPhase] = useState<'all' | Phase>('all');
+  const [range, setRange] = useState<Range>(ALL_TIME); // the exam's day between (the report uses the same)
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; pageSize: number; exams: Exam[] } | null>(null);
   const [error, setError] = useState('');
+  const filterQuery = `q=${encodeURIComponent(applied)}&phase=${phase}${rangeQuery(range)}`;
 
   const load = useCallback(async () => {
     setData(null);
-    const r = await fetch(`/api/admin/exams?q=${encodeURIComponent(applied)}&phase=${phase}&page=${page}`, { cache: 'no-store' }).catch(() => null);
+    const r = await fetch(`/api/admin/exams?${filterQuery}&page=${page}`, { cache: 'no-store' }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     if (!r?.ok) { setError(d.error ?? 'Could not load'); return; }
     setError(''); setData(d);
-  }, [applied, phase, page]);
+  }, [filterQuery, page]);
   useEffect(() => { load(); }, [load]);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="flex flex-1 flex-wrap gap-2">
-          <input className="auth-input mt-0 max-w-md" placeholder="Exam title, course, teacher name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search exams" />
-          <button className="auth-button mt-0 w-auto px-5">Search</button>
-          <ReportButton<Exam> name="wasabi-exams" url={`/api/admin/exams?q=${encodeURIComponent(applied)}&phase=${phase}`} pick={(d) => d.exams} cols={[
-            ['Exam', (e) => e.title], ['Phase', (e) => e.phase], ['Mode', (e) => MODE[e.mode] ?? e.mode], ['Practice', (e) => (e.is_practice ? 'yes' : 'no')],
-            ['Course', (e) => e.course_code], ['Course name', (e) => e.course_name], ['Teacher', (e) => e.teacher_name],
-            ['Starts', (e) => dateCell(e.start_time)], ['Ends', (e) => dateCell(e.end_at)], ['Minutes', (e) => e.duration_minutes],
-            ['Questions', (e) => e.questions], ['Started', (e) => e.attempts], ['Handed in', (e) => e.handed_in],
-            ['Average %', (e) => e.average], ['Exam ID', (e) => e.id]]} />
+      <div className="flex justify-end">
+        <ReportButton<Exam> name="wasabi-exams" url={`/api/admin/exams?${filterQuery}`} pick={(d) => d.exams} cols={[
+          ['Exam', (e) => e.title], ['Phase', (e) => e.phase], ['Mode', (e) => MODE[e.mode] ?? e.mode], ['Practice', (e) => (e.is_practice ? 'yes' : 'no')],
+          ['Course', (e) => e.course_code], ['Course name', (e) => e.course_name], ['Teacher', (e) => e.teacher_name],
+          ['Starts', (e) => dateCell(e.start_time)], ['Ends', (e) => dateCell(e.end_at)], ['Minutes', (e) => e.duration_minutes],
+          ['Questions', (e) => e.questions], ['Started', (e) => e.attempts], ['Handed in', (e) => e.handed_in],
+          ['Average %', (e) => e.average], ['Exam ID', (e) => e.id]]} />
+      </div>
+      <div className="filter-bar">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input placeholder="Search exams by title, course, teacher name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search exams" />
+          {applied && <button type="button" onClick={() => { setQ(''); setPage(1); setApplied(''); }} className="search-field-clear">clear</button>}
+          <button className="search-field-go">Search</button>
         </form>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Show">
+          <span className="date-range-label">Phase</span>
           {PHASES.map((p) => (
-            <button key={p.k} onClick={() => { setPhase(p.k); setPage(1); }} aria-pressed={phase === p.k}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${phase === p.k ? 'border-blue-400 bg-blue-500/20 text-white' : 'text-slate-400 hover:text-slate-200'}`}>{p.label}</button>
+            <button key={p.k} onClick={() => { setPhase(p.k); setPage(1); }} aria-pressed={phase === p.k} className="chip-filter">{p.label}</button>
           ))}
         </div>
+        <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Exam day" />
       </div>
+      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> exam{data.total === 1 ? '' : 's'} on <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="table-wrap">
@@ -123,17 +132,19 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
   const [q, setQ] = useState('');
   const [applied, setApplied] = useState('');
   const [page, setPage] = useState(1);
+  const [range, setRange] = useState<Range>(ALL_TIME); // handed in between (the report uses the same)
   const [data, setData] = useState<{ total: number; pageSize: number; grades: Grade[]; exam: { id: string; title: string; course_code: string | null } | null } | null>(null);
   const [error, setError] = useState('');
+  const filterQuery = `q=${encodeURIComponent(applied)}${examId ? `&examId=${encodeURIComponent(examId)}` : ''}${rangeQuery(range)}`;
 
   useEffect(() => { setPage(1); }, [examId]);
   const load = useCallback(async () => {
     setData(null);
-    const r = await fetch(`/api/admin/grades?q=${encodeURIComponent(applied)}&page=${page}${examId ? `&examId=${encodeURIComponent(examId)}` : ''}`, { cache: 'no-store' }).catch(() => null);
+    const r = await fetch(`/api/admin/grades?${filterQuery}&page=${page}`, { cache: 'no-store' }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     if (!r?.ok) { setError(d.error ?? 'Could not load'); return; }
     setError(''); setData(d);
-  }, [applied, page, examId]);
+  }, [filterQuery, page]);
   useEffect(() => { load(); }, [load]);
 
   return (
@@ -145,16 +156,23 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
           <Link href={`/teacher/exams/${examId}/results`} className="ml-auto btn px-3 py-1 text-xs">Full results page →</Link>
         </p>
       )}
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="flex flex-wrap gap-2">
-        <input className="auth-input mt-0 max-w-md" placeholder="Student name, ID or email, exam or course" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search grades" />
-        <button className="auth-button mt-0 w-auto px-5">Search</button>
-        <ReportButton<Grade> name={examId ? 'wasabi-grades-exam' : 'wasabi-grades'} pick={(d) => d.grades}
-          url={`/api/admin/grades?q=${encodeURIComponent(applied)}${examId ? `&examId=${encodeURIComponent(examId)}` : ''}`} cols={[
-            ['Student', (g) => g.studentName], ['Student ID', (g) => g.studentNo], ['Email', (g) => g.studentEmail],
-            ['Exam', (g) => g.examTitle], ['Course', (g) => g.courseCode], ['Course name', (g) => g.courseName],
-            ['Handed in', (g) => dateCell(g.submittedAt)], ['Mark', (g) => g.score], ['Out of', (g) => g.max], ['Percent', (g) => g.percent],
-            ['Answers to mark', (g) => g.toMark], ['Serious violations', (g) => g.serious], ['Review', (g) => g.review], ['Attempt ID', (g) => g.id]]} />
-      </form>
+      <div className="flex justify-end">
+        <ReportButton<Grade> name={examId ? 'wasabi-grades-exam' : 'wasabi-grades'} pick={(d) => d.grades} url={`/api/admin/grades?${filterQuery}`} cols={[
+          ['Student', (g) => g.studentName], ['Student ID', (g) => g.studentNo], ['Email', (g) => g.studentEmail],
+          ['Exam', (g) => g.examTitle], ['Course', (g) => g.courseCode], ['Course name', (g) => g.courseName],
+          ['Handed in', (g) => dateCell(g.submittedAt)], ['Mark', (g) => g.score], ['Out of', (g) => g.max], ['Percent', (g) => g.percent],
+          ['Answers to mark', (g) => g.toMark], ['Serious violations', (g) => g.serious], ['Review', (g) => g.review], ['Attempt ID', (g) => g.id]]} />
+      </div>
+      <div className="filter-bar">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input placeholder="Search by student name, ID or email, exam or course" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search grades" />
+          {applied && <button type="button" onClick={() => { setQ(''); setPage(1); setApplied(''); }} className="search-field-clear">clear</button>}
+          <button className="search-field-go">Search</button>
+        </form>
+        <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Handed in" />
+      </div>
+      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> paper{data.total === 1 ? '' : 's'} handed in <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="table-wrap">

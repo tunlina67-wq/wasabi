@@ -997,3 +997,25 @@ html.light-ui :is(.st-late) { color: #92400e; } html.light-ui .st-out { color: #
 html.light-ui .st-ready { color: #0e7490; } html.light-ui .st-done { color: #166534; }
 html.light-ui .live-badge { color: #b91c1c; }
 html.light-ui .course-tab-alert, html.light-ui .ev-count-warn { color: #1c1917; }
+
+
+/* ---------- admin lists: filter bar (search, status, date range) and people rows ---------- */
+.filter-bar { display: grid; gap: .75rem; padding: .9rem 1rem; border-radius: 1rem; border: 1px solid var(--line); background: var(--surface); }
+.date-range { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.date-range-label { min-width: 3.6rem; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.date-input { padding: .3rem .5rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); color-scheme: var(--scheme, dark); }
+.person-list { display: grid; gap: .5rem; list-style: none; padding: 0; }
+.person { padding: .7rem .85rem; border-radius: .9rem; border: 1px solid var(--line); background: var(--surface); transition: border-color .2s, box-shadow .2s; }
+.person:hover { border-color: var(--line-strong); box-shadow: 0 10px 24px -18px rgb(var(--shadow-rgb) / .6); }
+.person-off { opacity: .65; }
+.person-avatar { display: grid; width: 2.4rem; height: 2.4rem; flex-shrink: 0; place-items: center; border-radius: 999px; font-size: .8rem; font-weight: 700;
+  color: var(--ink-indigo-2); background: rgb(99 102 241 / .16); border: 1px solid rgb(99 102 241 / .35); }
+.person-menu { position: absolute; right: 0; top: calc(100% + .35rem); z-index: 30; display: grid; min-width: 11rem; padding: .3rem; border-radius: .75rem;
+  border: 1px solid var(--line); background: var(--surface); box-shadow: 0 18px 40px -16px rgb(var(--shadow-rgb) / .7); }
+.person-menu button { padding: .45rem .7rem; border-radius: .5rem; text-align: left; font-size: .85rem; white-space: nowrap; }
+.person-menu button:hover { background: var(--surface-2); }
+.person-panel { margin-top: .65rem; padding: .7rem .8rem; border-radius: .7rem; border: 1px dashed var(--line-strong); background: var(--surface-2); }
+html[data-theme="manga"] :is(.filter-bar, .person) { border: 2.5px solid #111; border-radius: .35rem; box-shadow: 3px 3px 0 #111; }
+html[data-theme="manga"] .person-avatar { color: #fff; background: #111; border-color: #111; }
+html[data-theme="notebook"] :is(.filter-bar, .person) { border: 1px solid rgb(30 41 140 / .2); background: #fffef9; }
+html[data-theme="notebook"] .person-avatar { color: #b0175a; background: rgb(214 36 110 / .1); border-color: rgb(214 36 110 / .4); }

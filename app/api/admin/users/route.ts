@@ -1,6 +1,7 @@
 // app/api/admin/users/route.ts   — NEW file
 //   GET  ?q=&role=&status=&page=1                    → search users (admin only). Never returns password hashes.
 //   POST { name, email, password, role }             → add a user; the account is active at once (but must verify its email on first login) and the action is logged
+import { rangeSql } from '@/utils/dateRange';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
@@ -38,14 +39,16 @@ export async function GET(req: NextRequest) {
     const all = sp.get('all') === '1'; // a report: every matching row (up to 10 000), not one page
 
     const where: string[] = [];
-    const args: string[] = [];
+    const args: (string | Date)[] = [];
     if (q) {
       const like = `%${likeEscape(q.toLowerCase())}%`;
-      where.push(`(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(email) LIKE ? ESCAPE '!' OR id = ?)`);
-      args.push(like, like, q);
+      where.push(`(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(email) LIKE ? ESCAPE '!' OR LOWER(COALESCE(student_no, '')) LIKE ? ESCAPE '!' OR id = ?)`);
+      args.push(like, like, like, q);
     }
     if (role && isRole(role)) { where.push('role = ?'); args.push(role); }
     if (status && STATUSES.includes(status)) { where.push('status = ?'); args.push(status); }
+    // joined between ?from and ?to (components/DateRange.tsx)
+    const when = rangeSql('created_at', sp); where.push(...when.sql); args.push(...when.args);
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
     const [[{ total }]]: any = await conn.execute(`SELECT COUNT(*) AS total FROM users ${clause}`, args);

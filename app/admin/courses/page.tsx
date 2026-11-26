@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import ReportButton, { dateCell } from '@/components/ReportButton';
+import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 
 type Course = {
   id: string; code: string; name: string; semester: string; created_at: string; teacher_id: string; teacher_name: string; teacher_email: string;
@@ -14,17 +15,19 @@ type Course = {
 export default function AdminCoursesPage() {
   const [q, setQ] = useState('');
   const [applied, setApplied] = useState('');
+  const [range, setRange] = useState<Range>(ALL_TIME); // created between (the report uses the same)
+  const filterQuery = `q=${encodeURIComponent(applied)}${rangeQuery(range)}`;
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; pageSize: number; courses: Course[] } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/admin/courses?q=${encodeURIComponent(applied)}&page=${page}`, { cache: 'no-store' });
+    const r = await fetch(`/api/admin/courses?${filterQuery}&page=${page}`, { cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setNotice({ ok: false, text: d.error ?? 'Could not load' }); return; }
     setData(d);
-  }, [applied, page]);
+  }, [filterQuery, page]);
   useEffect(() => { load(); }, [load]);
 
   async function remove(c: Course) {
@@ -45,22 +48,28 @@ export default function AdminCoursesPage() {
   const shown = data?.courses ?? [];
   return (
     <main className="page space-y-5">
-      <div>
-        <h1 className="page-title">Courses &amp; exams</h1>
-        <p className="page-sub">Every course on WASABI. Open one to see its batches, sections and exams, and to manage it like its teacher.</p>
-      </div>
-      {notice && <div role="alert" className={`rounded-lg border p-3 text-sm ${notice.ok ? 'text-green-400' : 'text-red-400'}`}>{notice.text}</div>}
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="flex flex-1 flex-wrap gap-2">
-          <input className="auth-input max-w-md" placeholder="Course code or name, teacher name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-          <button className="auth-button w-auto px-5">Search</button>
-        </form>
-        <ReportButton<Course> name="wasabi-courses" url={`/api/admin/courses?q=${encodeURIComponent(applied)}`} pick={(d) => d.courses} cols={[
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="page-title">Courses</h1>
+          <p className="page-sub">Every course on WASABI. Open one to see its terms, sections and exams, and to manage it like its teacher.</p>
+        </div>
+        <ReportButton<Course> name="wasabi-courses" url={`/api/admin/courses?${filterQuery}`} pick={(d) => d.courses} cols={[
           ['Code', (c) => c.code], ['Name', (c) => c.name], ['Term', (c) => c.semester], ['Teacher', (c) => c.teacher_name], ['Teacher email', (c) => c.teacher_email],
           ['Running term', (c) => c.active_batch], ['Terms', (c) => c.batches], ['Exams', (c) => c.exam_count], ['Students', (c) => c.students],
           ['Exam attempts', (c) => c.attempts], ['Created', (c) => dateCell(c.created_at)], ['Course ID', (c) => c.id]]} />
       </div>
+      {notice && <div role="alert" className={`rounded-lg border p-3 text-sm ${notice.ok ? 'text-green-400' : 'text-red-400'}`}>{notice.text}</div>}
+
+      <div className="filter-bar">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); setPage(1); setApplied(q.trim()); }} className="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input placeholder="Search courses by code or name, teacher name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+          {applied && <button type="button" onClick={() => { setQ(''); setPage(1); setApplied(''); }} className="search-field-clear">clear</button>}
+          <button className="search-field-go">Search</button>
+        </form>
+        <DateRange value={range} onChange={(r) => { setPage(1); setRange(r); }} label="Created" />
+      </div>
+      {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> course{data.total === 1 ? '' : 's'} created <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
 
       <div className="table-wrap">
         <table>
