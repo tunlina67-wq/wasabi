@@ -5,6 +5,7 @@
 // The page only asks; /api/admin/* decides and refuses anyone who is not an admin.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import ReportButton, { dateCell, type Col } from '@/components/ReportButton';
 
 type Role = 'student' | 'teacher' | 'admin';
 type Status = 'pending' | 'active' | 'rejected' | 'disabled';
@@ -12,10 +13,21 @@ type User = {
   id: string; name: string; email: string; role: Role; status: Status; status_reason: string | null; created_at: string;
   email_verified?: number | boolean; student_no?: string | null;
   is_test?: number | boolean;
-  verification?: string | null; schools?: string | null; courses?: number;
+  verification?: string | null; schools?: string | null; courses?: number; joined_courses?: number; exams_taken?: number;
 };
 
 export type Tab = 'student' | 'teacher' | 'org' | 'admin';
+const yes = (v: unknown) => (Number(v) ? 'yes' : 'no');
+// the report's columns: who they are, and what they have on WASABI
+const REPORT: Record<'student' | 'teacher' | 'admin', Col<User>[]> = {
+  student: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Student ID', (u) => u.student_no], ['Status', (u) => u.status],
+    ['Courses joined', (u) => u.joined_courses], ['Exams handed in', (u) => u.exams_taken], ['Email verified', (u) => yes(u.email_verified)],
+    ['Joined', (u) => dateCell(u.created_at)], ['Test account', (u) => yes(u.is_test)], ['User ID', (u) => u.id]],
+  teacher: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Teacher approval', (u) => u.verification ?? 'not sent'],
+    ['Courses', (u) => u.courses], ['Email verified', (u) => yes(u.email_verified)], ['Joined', (u) => dateCell(u.created_at)],
+    ['Test account', (u) => yes(u.is_test)], ['User ID', (u) => u.id]],
+  admin: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Joined', (u) => dateCell(u.created_at)], ['User ID', (u) => u.id]],
+};
 const TABS: { id: Tab; label: string }[] = [
   { id: 'student', label: 'Students' }, { id: 'teacher', label: 'Teachers' }, { id: 'admin', label: 'Admins' },
 ];
@@ -324,6 +336,12 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
           <select value={status} onChange={(e) => setStatus(e.target.value)} className={field}><option value="">all</option>{(Object.keys(STATUS_LABEL) as Status[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select>
         </label>
         <button className="auth-button w-auto px-5">Search</button>
+        {(
+          <span className="ml-auto">
+            <ReportButton<User> name={`wasabi-${tab}s`} cols={REPORT[tab]} pick={(d) => d.users}
+              url={`/api/admin/users?${new URLSearchParams({ ...(applied.q ? { q: applied.q } : {}), ...(applied.role ? { role: applied.role } : {}), ...(applied.status ? { status: applied.status } : {}) })}`} />
+          </span>
+        )}
       </form>
 
       <div className="table-wrap">

@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
     const role = sp.get('role');
     const status = sp.get('status');
     const page = int(sp.get('page'), 1, 100000, 1);
+    const all = sp.get('all') === '1'; // a report: every matching row (up to 10 000), not one page
 
     const where: string[] = [];
     const args: string[] = [];
@@ -54,10 +55,12 @@ export async function GET(req: NextRequest) {
               (SELECT v.status FROM teacher_verifications v WHERE v.user_id = users.id) AS verification,
               NULL AS schools,
               (SELECT COUNT(*) FROM courses c WHERE c.teacher_id = users.id) AS courses,
-              email_verified_at IS NOT NULL AS email_verified, student_no
+              email_verified_at IS NOT NULL AS email_verified, student_no,
+              (SELECT COUNT(*) FROM course_students cs WHERE cs.student_id = users.id) AS joined_courses,
+              (SELECT COUNT(*) FROM exam_attempts a WHERE a.student_id = users.id AND a.submitted_at IS NOT NULL) AS exams_taken
          FROM users ${clause}
         ORDER BY (status = 'pending') DESC, created_at DESC, id
-        LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, args);
+        LIMIT ${all ? 10000 : PAGE_SIZE} OFFSET ${all ? 0 : (page - 1) * PAGE_SIZE}`, args);
     const [[{ pending }]]: any = await conn.execute(`SELECT COUNT(*) AS pending FROM users WHERE status = 'pending'`);
 
     return NextResponse.json({ users: rows, total: Number(total), pending: Number(pending), page, pageSize: PAGE_SIZE, me: auth.user.id });

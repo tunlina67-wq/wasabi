@@ -30,9 +30,9 @@ export default function AdminHome() {
     { n: o.students, label: 'students', href: '/admin/students' },
     { n: o.teachers, label: 'teachers', href: '/admin/teachers' },
     { n: o.courses, label: 'courses', href: '/admin/courses' },
-    { n: o.exams, label: 'exams', href: '/admin/courses' },
-    { n: o.live_exams, label: 'exams running now', href: '/admin/courses', cls: o.live_exams ? 'text-green-400' : '' },
-    { n: o.attempts_week, label: 'exam attempts this week', href: '/admin/courses' },
+    { n: o.exams, label: 'exams', href: '/admin/exams' },
+    { n: o.live_exams, label: 'exams running now', href: '/admin/exams', cls: o.live_exams ? 'text-green-400' : '' },
+    { n: o.attempts_week, label: 'exam attempts this week', href: '/admin/exams?tab=grades' },
     { n: o.admins, label: 'platform admins', href: '/admin/admins' },
   ];
 

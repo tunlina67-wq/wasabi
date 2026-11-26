@@ -19,7 +19,8 @@ const NAV: Record<string, { href: string; label: string; match: RegExp }[]> = {
     { href: '/admin/students', label: 'Students', match: /^\/admin\/(students|users)/ },
     { href: '/admin/teachers', label: 'Teachers', match: /^\/admin\/(teachers|admins)/ },
     { href: '/admin/approvals', label: 'Approvals', match: /^\/admin\/approvals/ },
-    { href: '/admin/courses', label: 'Courses', match: /^\/admin\/courses|^\/teacher\/(courses|exams|attempts|grades)/ },
+    { href: '/admin/courses', label: 'Courses', match: /^\/admin\/courses|^\/teacher\/(courses|grades)/ },
+    { href: '/admin/exams', label: 'Exams', match: /^\/admin\/exams|^\/teacher\/(exams|attempts)/ },
   ],
 };
 
