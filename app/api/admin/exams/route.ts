@@ -10,7 +10,7 @@ import { getUserFromRequest } from '@/utils/auth';
 import { requireAdmin } from '@/utils/roles';
 import { paperMaxOf } from '@/utils/grading';
 
-const PAGE = 25;
+const PAGE = 50;
 // an exam's end: its end time, or its start + length
 const END = `COALESCE(e.end_time, DATE_ADD(e.start_time, INTERVAL e.duration_minutes MINUTE))`;
 const PHASE: Record<string, string> = {

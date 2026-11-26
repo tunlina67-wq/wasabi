@@ -7,7 +7,7 @@ import Link from 'next/link';
 import ReportButton, { dateCell } from '@/components/ReportButton';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
-import { Nums, hueOf, tone } from '@/components/ListBits';
+import { hueOf, tone } from '@/components/ListBits';
 
 type Course = {
   id: string; code: string; name: string; semester: string; created_at: string; teacher_id: string; teacher_name: string; teacher_email: string;
@@ -83,38 +83,30 @@ export default function AdminCoursesPage() {
       </div>
       {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> course{data.total === 1 ? '' : 's'} {state === 'running' ? ' with a term running' : state === 'stopped' ? ' with no term running' : ''}{scopeText && <> · {scopeText}</>} · created <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
 
-      <ul className="person-list">
-        {!data && <li className="row-empty">Loading…</li>}
-        {shown.map((c) => (
-          <li key={c.id} className="person row" style={tone(hueOf(c.code))}>
-            <div className="row-main">
-              <span className="code-pill">{c.code}</span>
-              <span className="min-w-0 flex-1">
-                <Link href={`/teacher/courses/${c.id}`} className="row-title">{c.name}</Link>
-                <span className="row-meta">
-                  {c.active_batch
-                    ? <span className="badge badge-ok">● term {c.active_batch} running</span>
-                    : <span className="badge">no term running</span>}
-                  <span>{c.batches} term{c.batches === 1 ? '' : 's'}</span>
-                </span>
-                <span className="row-sub">
-                  🧑‍🏫 {c.teacher_name} · {c.teacher_email} · <Link href={`/t/${c.teacher_id}`} className="hover:underline">profile ↗</Link>
-                </span>
-              </span>
-              <Nums items={[
-                { n: c.students, label: 'students' },
-                { n: c.exam_count, label: 'exams' },
-                { n: c.attempts, label: 'attempts' },
-              ]} />
-              <span className="row-actions">
-                <Link href={`/teacher/courses/${c.id}`} className="btn">Open →</Link>
-                <button disabled={busy} onClick={() => remove(c)} className="row-del" title={`Delete ${c.code}`} aria-label={`Delete ${c.code}`}>🗑</button>
-              </span>
-            </div>
-          </li>
-        ))}
-        {data && shown.length === 0 && <li className="row-empty">No courses match.</li>}
-      </ul>
+      <div className="dt-scroll">
+        <table className="dt">
+          <thead><tr><th>Code</th><th>Course</th><th>Teacher</th><th>Running term</th><th className="dt-num">Students</th><th className="dt-num">Exams</th><th className="dt-num">Attempts</th><th></th></tr></thead>
+          <tbody>
+            {!data && <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>}
+            {shown.map((c) => (
+              <tr key={c.id} style={tone(hueOf(c.code))}>
+                <td><span className="dt-code">{c.code}</span></td>
+                <td><Link href={`/teacher/courses/${c.id}`} className="dt-title dt-cut hover:underline" title={c.name}>{c.name}</Link></td>
+                <td><Link href={`/t/${c.teacher_id}`} className="hover:underline" title={c.teacher_email}>{c.teacher_name}</Link></td>
+                <td title={`${c.batches} term${c.batches === 1 ? '' : 's'} in all`}>{c.active_batch ? <span className="badge badge-ok">● {c.active_batch}</span> : <span className="dt-small">none</span>}</td>
+                <td className="dt-num">{c.students}</td>
+                <td className="dt-num">{c.exam_count}</td>
+                <td className="dt-num">{c.attempts}</td>
+                <td className="dt-actions">
+                  <Link href={`/teacher/courses/${c.id}`} className="dt-btn">Open →</Link>
+                  <button disabled={busy} onClick={() => remove(c)} className="dt-btn dt-btn-del" title={`Delete ${c.code}`} aria-label={`Delete ${c.code}`}>🗑</button>
+                </td>
+              </tr>
+            ))}
+            {data && shown.length === 0 && <tr><td colSpan={8} className="dt-empty">No courses match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
 
       {data && (
         <div className="flex items-center justify-between text-sm">

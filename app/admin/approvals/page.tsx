@@ -1,6 +1,6 @@
 'use client';
 // app/admin/approvals/page.tsx   (platform admins)
-// Teacher accounts to approve: each request with the teacher's CV (and certificate), approve or reject with a reason.
+// Teacher accounts to approve: each request with the teacher's teaching certificate or credential, approve or reject with a reason.
 // A teacher can use WASABI only after this approval.
 // Account changes (?show=changes): a new email, a new password or deleting the account, asked for on /profile.
 // Courses (?show=courses): teachers asking to delete a big course (utils/courseSize.ts).
@@ -119,7 +119,7 @@ function Approvals() {
         ? 'Teachers asking to delete a course with students or results. Nothing is deleted until you approve.'
         : show === 'changes'
         ? 'People asking for a new email or password, or to delete their account. Nothing changes until you approve.'
-        : 'A teacher can use WASABI only after you approve them. Open their CV, then approve, or reject with a reason they can act on.'}</p>
+        : 'A teacher can use WASABI only after you approve them. Open their teaching certificate, then approve, or reject with a reason they can act on.'}</p>
 
       <div className="seg-tabs seg-tabs-4 mt-5" role="tablist" style={{ '--at': ['pending', 'decided', 'changes', 'courses'].indexOf(show) } as React.CSSProperties}>
         <span className="seg-tabs-pill" aria-hidden />
@@ -240,10 +240,11 @@ function Approvals() {
               </div>
               {x.note && <p className="mt-2 rounded-lg border px-3 py-2 text-sm text-slate-200" style={{ background: 'var(--surface-2)' }}>“{x.note}”</p>}
               <p className="mt-3 flex flex-wrap gap-2">
-                {x.has_cv
-                  ? <button onClick={() => downloadSecure(`/api/admin/verifications/${x.user_id}/certificate?file=cv`, x.cv_name ?? 'cv')} className="btn px-3 py-1 text-sm">📄 CV · {x.cv_name}</button>
-                  : <span className="badge badge-warn">no CV</span>}
-                {x.has_cert && <button onClick={() => downloadSecure(`/api/admin/verifications/${x.user_id}/certificate`, x.cert_name ?? 'certificate')} className="btn px-3 py-1 text-sm">🎓 {x.cert_name}</button>}
+                {x.has_cert
+                  ? <button onClick={() => downloadSecure(`/api/admin/verifications/${x.user_id}/certificate`, x.cert_name ?? 'certificate')} className="btn px-3 py-1 text-sm">🎓 Certificate · {x.cert_name}</button>
+                  : <span className="badge badge-warn">no certificate</span>}
+                {/* requests sent before the certificate was required carried a CV */}
+                {x.has_cv && <button onClick={() => downloadSecure(`/api/admin/verifications/${x.user_id}/certificate?file=cv`, x.cv_name ?? 'cv')} className="btn px-3 py-1 text-sm">📄 CV · {x.cv_name}</button>}
               </p>
               {x.status === 'pending' ? (
                 <div className="mt-3 flex flex-wrap justify-end gap-2">

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import ReportButton, { dateCell, type Col } from '@/components/ReportButton';
-import { Nums, hueOf, tone } from '@/components/ListBits';
+import { hueOf, tone } from '@/components/ListBits';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
 
@@ -84,6 +84,13 @@ function detailText(e: Entry): string {
   return bits.join(' · ') || (e.target_id ?? '');
 }
 
+// the table's columns per kind of account (Person draws the cells in this order)
+const COLS: Record<UserTab, [string, string?][]> = {
+  student: [['Student'], ['Email'], ['Student ID'], ['Courses', 'dt-num'], ['Exams done', 'dt-num'], ['Joined'], ['']],
+  teacher: [['Teacher'], ['Email'], ['Approval'], ['Courses', 'dt-num'], ['Joined'], ['']],
+  admin: [['Admin'], ['Email'], ['Joined'], ['']],
+};
+
 type Mode = null | 'role' | 'disable' | 'reject' | 'delete' | 'edit' | 'password';
 
 // ---- one person ----
@@ -96,56 +103,59 @@ function Person({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; on
   const [reason, setReason] = useState('');
   const isMe = u.id === me;
   const done = async (body: object) => { if (await onAct(u.id, body)) { setMode(null); setReason(''); } };
-  const open = (m: Mode) => { setMenu(false); setMode(mode === m ? null : m); if (m === 'edit') setForm({ name: u.name, email: u.email, studentNo: u.student_no ?? '' }); if (m === 'password') setPw(''); };
+  const open = (m: Mode) => { setMode(mode === m ? null : m); if (m === 'edit') setForm({ name: u.name, email: u.email, studentNo: u.student_no ?? '' }); if (m === 'password') setPw(''); };
   const waiting = u.status === 'pending' || u.status === 'rejected';
 
+  const cols = COLS[u.role === 'admin' ? 'admin' : u.role === 'teacher' ? 'teacher' : 'student'].length;
   return (
-    <li className={`person row ${u.status === 'disabled' ? 'person-off' : ''}`} style={tone(hueOf(u.name))}>
-      <div className="row-main">
-        <span className="person-avatar" aria-hidden>{initials(u.name)}</span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-1.5">
-            <b className="row-title">{u.name}</b>
-            {isMe && <span className="text-xs text-slate-500">(you)</span>}
-            <span className={`badge ${STATUS_BADGE[u.status]}`}>{STATUS_LABEL[u.status]}</span>
-            {u.role === 'admin' && u.status === 'pending' && <span className="badge badge-warn">admin request</span>}
-            {!!Number(u.is_test) && <span className="badge badge-info">test account</span>}
-            {u.role === 'teacher' && (u.verification === 'approved' ? <span className="badge badge-ok">approved</span>
-              : u.verification === 'pending' ? <span className="badge badge-warn">approval waiting</span> : <span className="badge">not approved</span>)}
-          </span>
-          <span className="row-sub">
-            {u.email}
-            {u.role === 'student' && <> · ID <span className="font-mono">{u.student_no || '—'}</span></>}
-            {u.role === 'teacher' && <> · <Link href={`/t/${u.id}`} className="hover:underline">profile ↗</Link></>}
-            {!Number(u.email_verified) && <span className="text-amber-300"> · email not verified</span>}
-          </span>
-          {u.status_reason && <span className="block text-xs text-slate-500">“{u.status_reason}”</span>}
-        </span>
-        {u.role === 'student' && <Nums items={[{ n: u.joined_courses ?? 0, label: 'courses' }, { n: u.exams_taken ?? 0, label: 'exams done' }]} />}
-        {u.role === 'teacher' && <Nums items={[{ n: u.courses ?? 0, label: 'courses' }]} />}
-        <span className="row-joined" title={when(u.created_at)}>joined<b>{joined(u.created_at)}</b></span>
-        {!isMe && waiting && (
-          <button disabled={busy || (u.role === 'admin' && !Number(u.email_verified))}
-            title={u.role === 'admin' && !Number(u.email_verified) ? 'Wait until they verify their email' : undefined}
-            onClick={() => done({ action: 'approve' })} className="auth-button mt-0 w-auto shrink-0 px-3 py-1 text-xs">Approve</button>
-        )}
-        {!isMe && u.status === 'disabled' && <button disabled={busy} onClick={() => done({ action: 'enable' })} className="btn shrink-0 px-3 py-1 text-xs">Switch on</button>}
-        {!isMe && (
-          <span className="relative shrink-0">
-            <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={`Actions for ${u.name}`} className="live-more">⋯</button>
-            {menu && (
-              <span className="person-menu" role="menu">
-                <button role="menuitem" onClick={() => open('edit')}>✏️ Edit details</button>
-                <button role="menuitem" onClick={() => open('password')}>🔑 New password</button>
-                {u.status === 'active' && <button role="menuitem" onClick={() => open('role')}>🔁 Change role</button>}
-                {u.status === 'pending' && <button role="menuitem" onClick={() => open('reject')}>✋ Reject</button>}
-                {u.status === 'active' && <button role="menuitem" onClick={() => open('disable')}>⏸ Disable</button>}
-                <button role="menuitem" onClick={() => open('delete')} className="text-red-400">🗑 Delete</button>
+    <>
+      <tr className={u.status === 'disabled' ? 'dt-off' : ''} style={tone(hueOf(u.name))}>
+        <td>
+          <span className="dt-name">
+            <span className="person-avatar" aria-hidden>{initials(u.name)}</span>
+            <span className="dt-line">
+              <span className="dt-title">{u.name}</span>{isMe && <span className="dt-small">(you)</span>}
+              <span className="dt-badges">
+                <span className={`badge ${STATUS_BADGE[u.status]}`} title={u.status_reason ? `“${u.status_reason}”` : undefined}>{STATUS_LABEL[u.status]}</span>
+                {u.role === 'admin' && u.status === 'pending' && <span className="badge badge-warn">admin request</span>}
+                {!!Number(u.is_test) && <span className="badge badge-info">test</span>}
               </span>
-            )}
+            </span>
           </span>
-        )}
-      </div>
+        </td>
+        <td>
+          {u.email}
+          {!Number(u.email_verified) && <span className="dt-small text-amber-300" title="Email not verified"> ⚠ not verified</span>}
+          {u.role === 'teacher' && <> <Link href={`/t/${u.id}`} className="dt-small hover:underline">profile ↗</Link></>}
+        </td>
+        {u.role === 'student' && <td className="font-mono">{u.student_no || <span className="dt-small">—</span>}</td>}
+        {u.role === 'teacher' && <td>{u.verification === 'approved' ? <span className="badge badge-ok">approved</span>
+          : u.verification === 'pending' ? <span className="badge badge-warn">waiting</span> : <span className="badge">not approved</span>}</td>}
+        {u.role === 'student' && <td className="dt-num">{u.joined_courses ?? 0}</td>}
+        {u.role === 'student' && <td className="dt-num">{u.exams_taken ?? 0}</td>}
+        {u.role === 'teacher' && <td className="dt-num">{u.courses ?? 0}</td>}
+        <td title={when(u.created_at)}>{joined(u.created_at)}</td>
+        <td className="dt-actions">
+          {!isMe && waiting && (
+            <button disabled={busy || (u.role === 'admin' && !Number(u.email_verified))}
+              title={u.role === 'admin' && !Number(u.email_verified) ? 'Wait until they verify their email' : undefined}
+              onClick={() => done({ action: 'approve' })} className="dt-btn dt-btn-go">Approve</button>
+          )}
+          {!isMe && u.status === 'disabled' && <button disabled={busy} onClick={() => done({ action: 'enable' })} className="dt-btn">Switch on</button>}
+          {!isMe && <button type="button" onClick={() => { setMenu(!menu); if (menu) setMode(null); }} aria-expanded={menu} aria-label={`Actions for ${u.name}`} className="dt-btn">{menu ? '✕' : '⋯'}</button>}
+        </td>
+      </tr>
+      {menu && (
+        <tr className="dt-panel">
+          <td colSpan={cols}>
+            <span className="dt-panel-acts" role="menu">
+              <button role="menuitem" aria-pressed={mode === 'edit'} onClick={() => open('edit')}>✏️ Edit details</button>
+              <button role="menuitem" aria-pressed={mode === 'password'} onClick={() => open('password')}>🔑 New password</button>
+              {u.status === 'active' && <button role="menuitem" aria-pressed={mode === 'role'} onClick={() => open('role')}>🔁 Change role</button>}
+              {u.status === 'pending' && <button role="menuitem" aria-pressed={mode === 'reject'} onClick={() => open('reject')}>✋ Reject</button>}
+              {u.status === 'active' && <button role="menuitem" aria-pressed={mode === 'disable'} onClick={() => open('disable')}>⏸ Disable</button>}
+              <button role="menuitem" aria-pressed={mode === 'delete'} onClick={() => open('delete')} className="text-red-400">🗑 Delete</button>
+            </span>
 
       {mode === 'edit' && (
         <form className="person-panel grid gap-2 sm:grid-cols-3"
@@ -201,7 +211,10 @@ function Person({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; on
           <button type="button" onClick={() => setMode(null)} className="btn">Cancel</button>
         </div>
       )}
-    </li>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
@@ -326,10 +339,15 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
       {data && data.users.length === 0 ? (
         <div className="empty-state"><span className="empty-state-icon" aria-hidden>🔍</span><p className="font-semibold text-slate-200">Nobody matches</p><p className="mt-1 text-sm text-slate-400">Try another date range or status.</p></div>
       ) : (
-        <ul className="person-list">
-          {!data && <li className="person text-sm text-slate-400">Loading…</li>}
-          {data?.users.map((u) => <Person key={u.id + u.status + u.role} u={u} me={data.me} busy={busy} onAct={act} />)}
-        </ul>
+        <div className="dt-scroll">
+          <table className="dt">
+            <thead><tr>{COLS[tab].map(([h, c], i) => <th key={i} className={c}>{h}</th>)}</tr></thead>
+            <tbody>
+              {!data && <tr><td colSpan={COLS[tab].length} className="dt-empty">Loading…</td></tr>}
+              {data?.users.map((u) => <Person key={u.id + u.status + u.role} u={u} me={data.me} busy={busy} onAct={act} />)}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {data && pages > 1 && (

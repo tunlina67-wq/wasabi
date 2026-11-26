@@ -8,7 +8,7 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { requireAdmin } from '@/utils/roles';
 
-const PAGE = 25;
+const PAGE = 50;
 
 export async function GET(req: NextRequest) {
   const session = getUserFromRequest(req);

@@ -12,7 +12,7 @@ import { audit, AUDIT } from '@/utils/audit';
 import { domainAcceptsMail } from '@/utils/email';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 const STATUSES = ['pending', 'active', 'rejected', 'disabled'];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

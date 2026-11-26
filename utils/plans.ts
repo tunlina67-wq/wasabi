@@ -1,6 +1,6 @@
 // utils/plans.ts
 // Who may teach. There are no plans, packages, subscriptions or schools in WASABI: a teacher sends a request with their
-// CV (and, if they like, a teaching certificate), a platform admin checks it and approves the account, and from then on
+// teaching certificate or credential, a platform admin checks it and approves the account, and from then on
 // the teacher can use everything (every exam type, every check, no limits). Until then the teacher only sees the
 // verification page (components/AuthGate.tsx). Platform admins can do everything.
 // (The names below stay as they were so the routes that call them did not have to change.)
@@ -39,7 +39,7 @@ export async function teachingAccess(conn: any, user: { id: string; role: string
   if (v?.status !== 'approved') {
     return { ok: false, status: 403, error: v?.status === 'pending'
       ? 'Your teacher account is waiting for approval by an admin.'
-      : 'Send your teacher verification (with your CV) first. An admin approves your account.' };
+      : 'Send your teacher verification (with your teaching certificate) first. An admin approves your account.' };
   }
   return { ok: true, plan: EVERYTHING, scope: 'personal', orgId: null };
 }

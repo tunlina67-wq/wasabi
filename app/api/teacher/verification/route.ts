@@ -1,11 +1,12 @@
 // app/api/teacher/verification/route.ts
 //   GET                              → my verification request (status, file names, the admin's reason)
-//   POST { cv, certificate?, note? } → send it (again) to the platform admins. cv / certificate = { name, dataUrl }.
+//   POST { certificate, note? } → send it (again) to the platform admins. certificate = { name, dataUrl }:
+//   the teaching certificate or credential (requests from before kept their CV in cv_*; new ones leave it empty).
 // A teacher can use WASABI only once an admin has approved the request (utils/plans.ts, components/AuthGate.tsx).
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
-import { parseCertificate, parseCv } from '@/utils/verificationFiles';
+import { parseCertificate } from '@/utils/verificationFiles';
 import { verificationOf } from '@/utils/plans';
 import { notifyMany } from '@/utils/notify';
 
@@ -30,11 +31,9 @@ export async function POST(req: NextRequest) {
   let body: any;
   try { body = await req.json(); } catch { return bad('Invalid request'); }
 
-  const cv = parseCv(body.cv);
-  if (!cv.ok) return bad(cv.error);
-  if (!cv.file) return bad('Attach your CV');
   const cert = parseCertificate(body.certificate);
   if (!cert.ok) return bad(cert.error);
+  if (!cert.file) return bad('Attach your teaching certificate or credential');
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) || null : null;
 
   const conn = await getConnection();
@@ -47,14 +46,13 @@ export async function POST(req: NextRequest) {
        ON DUPLICATE KEY UPDATE status = 'pending', cert_name = VALUES(cert_name), cert_mime = VALUES(cert_mime), cert_file = VALUES(cert_file),
          cv_name = VALUES(cv_name), cv_mime = VALUES(cv_mime), cv_file = VALUES(cv_file), note = VALUES(note),
          submitted_at = NOW(), decided_at = NULL, decided_by = NULL, reason = NULL`,
-      [user.id, cert.file?.name ?? null, cert.file?.mime ?? null, cert.file?.data ?? null,
-       cv.file.name, cv.file.mime, cv.file.data, note]);
+      [user.id, cert.file.name, cert.file.mime, cert.file.data, null, null, null, note]);
     // tell the platform admins (their bell; no email)
     const [[me]]: any = await conn.execute(`SELECT name, email FROM users WHERE id = ?`, [user.id]);
     const [admins]: any = await conn.execute(`SELECT id FROM users WHERE role = 'admin' AND status = 'active'`);
     await notifyMany(conn, admins.map((a: any) => a.id), {
       type: 'teacher_verify', title: `Teacher to approve: ${me?.name ?? 'a teacher'}`,
-      body: `${me?.email ?? ''} sent a CV. Check it, then approve or reject the account.`, link: '/admin/approvals',
+      body: `${me?.email ?? ''} sent a teaching certificate. Check it, then approve or reject the account.`, link: '/admin/approvals',
     }, { email: false }).catch(() => {});
     return NextResponse.json({ ok: true, verification: await verificationOf(conn, user.id) });
   } finally {

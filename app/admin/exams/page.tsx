@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import ReportButton, { dateCell } from '@/components/ReportButton';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
-import { DateChip, Nums, hueOf, tone } from '@/components/ListBits';
+import { hueOf, tone } from '@/components/ListBits';
 
 type Phase = 'draft' | 'upcoming' | 'live' | 'ended';
 type Exam = {
@@ -28,7 +28,8 @@ const PHASES: { k: 'all' | Phase; label: string }[] = [
   { k: 'all', label: 'All' }, { k: 'live', label: 'Live now' }, { k: 'upcoming', label: 'Upcoming' }, { k: 'ended', label: 'Ended' }, { k: 'draft', label: 'Draft' },
 ];
 const PHASE_BADGE: Record<Phase, string> = { draft: 'badge', upcoming: 'badge badge-info', live: 'badge badge-ok', ended: 'badge' };
-const PHASE_HUE: Record<Phase, number> = { draft: 220, upcoming: 210, live: 145, ended: 260 }; // the date chip's colour
+const shortDay = (s: string) => new Date(s).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+const shortTime = (s: string) => new Date(s).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const when = (s: string | null) => (s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const MODE: Record<string, string> = { full: 'Full proctoring', open_book: 'Open book', light: 'Light', practice: 'Practice' };
 
@@ -95,36 +96,35 @@ function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) =>
       </div>
       {error && <p className="text-sm text-red-400">{error}</p>}
 
-      <ul className="person-list">
-        {!data && !error && <li className="row-empty">Loading…</li>}
-        {data?.exams.map((e) => (
-          <li key={e.id} className={`person row ${e.phase === 'live' ? 'row-live' : ''}`} style={tone(hueOf(e.course_code ?? e.title))}>
-            <div className="row-main">
-              <DateChip iso={e.start_time} h={PHASE_HUE[e.phase]} />
-              <span className="min-w-0 flex-1">
-                <Link href={`/teacher/exams/${e.id}`} className="row-title">{e.title}</Link>
-                <span className="row-meta">
-                  <span className={PHASE_BADGE[e.phase]}>{e.phase === 'live' ? '● live now' : e.phase}</span>
-                  <span>{MODE[e.mode] ?? e.mode}{e.is_practice ? ' · practice' : ''} · {e.duration_minutes} min</span>
-                </span>
-                <span className="row-sub">
-                  {e.course_id ? <Link href={`/teacher/courses/${e.course_id}`} className="hover:underline"><b>{e.course_code}</b> {e.course_name}</Link> : 'no course'} · 🧑‍🏫 {e.teacher_name}
-                </span>
-              </span>
-              <Nums items={[
-                { n: e.questions, label: 'questions' },
-                { n: e.handed_in, label: 'handed in', sub: e.attempts > e.handed_in ? <span className="text-amber-300">{e.attempts - e.handed_in} writing</span> : undefined },
-                { n: e.average == null ? '—' : `${e.average}%`, label: 'average', cls: e.average == null ? 'row-num-none' : e.average >= 50 ? 'row-num-ok' : 'row-num-bad' },
-              ]} />
-              <span className="row-actions">
-                {e.handed_in > 0 && <button onClick={() => showGrades(e)} className="btn">Grades</button>}
-                <Link href={`/teacher/exams/${e.id}`} className="btn">Open →</Link>
-              </span>
-            </div>
-          </li>
-        ))}
-        {data && data.exams.length === 0 && <li className="row-empty">No exams match.</li>}
-      </ul>
+      <div className="dt-scroll">
+        <table className="dt">
+          <thead><tr><th>When</th><th>Exam</th><th>Course</th><th>Teacher</th><th className="dt-num">Questions</th><th className="dt-num">Handed in</th><th className="dt-num">Average</th><th></th></tr></thead>
+          <tbody>
+            {!data && !error && <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>}
+            {data?.exams.map((e) => (
+              <tr key={e.id} className={e.phase === 'live' ? 'dt-live' : ''} style={tone(hueOf(e.course_code ?? e.title))}>
+                <td>{e.start_time ? <>{shortDay(e.start_time)} <span className="dt-small">{shortTime(e.start_time)}</span></> : <span className="dt-small">no date</span>}</td>
+                <td>
+                  <span className="dt-line">
+                    <Link href={`/teacher/exams/${e.id}`} className="dt-title dt-cut hover:underline" title={`${e.title} · ${MODE[e.mode] ?? e.mode}${e.is_practice ? ' · practice' : ''} · ${e.duration_minutes} min`}>{e.title}</Link>
+                    <span className="dt-badges"><span className={PHASE_BADGE[e.phase]}>{e.phase === 'live' ? '● live' : e.phase}</span></span>
+                  </span>
+                </td>
+                <td>{e.course_id ? <Link href={`/teacher/courses/${e.course_id}`} className="hover:underline" title={e.course_name ?? ''}><span className="dt-code">{e.course_code}</span></Link> : <span className="dt-small">—</span>}</td>
+                <td>{e.teacher_name}</td>
+                <td className="dt-num">{e.questions}</td>
+                <td className="dt-num">{e.handed_in}{e.attempts > e.handed_in && <span className="dt-small text-amber-300"> · {e.attempts - e.handed_in} writing</span>}</td>
+                <td className={`dt-num ${e.average == null ? 'dt-none' : e.average >= 50 ? 'dt-ok' : 'dt-bad'}`}>{e.average == null ? '—' : `${e.average}%`}</td>
+                <td className="dt-actions">
+                  {e.handed_in > 0 && <button onClick={() => showGrades(e)} className="dt-btn">Grades</button>}
+                  <Link href={`/teacher/exams/${e.id}`} className="dt-btn">Open →</Link>
+                </td>
+              </tr>
+            ))}
+            {data && data.exams.length === 0 && <tr><td colSpan={8} className="dt-empty">No exams match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
       {data && <Pager total={data.total} page={page} size={data.pageSize} setPage={setPage} what="exam(s)" />}
     </div>
   );
@@ -180,32 +180,31 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
       </div>
       {error && <p className="text-sm text-red-400">{error}</p>}
 
-      <ul className="person-list">
-        {!data && !error && <li className="row-empty">Loading…</li>}
-        {data?.grades.map((g) => (
-          <li key={g.id} className="person row" style={tone(hueOf(g.studentName))}>
-            <div className="row-main">
-              <span className="person-avatar" aria-hidden>{g.studentName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'}</span>
-              <span className="min-w-0 flex-1">
-                <span className="row-title">{g.studentName}</span>
-                <span className="row-meta">
-                  <span>{g.studentNo ? <>ID <span className="font-mono">{g.studentNo}</span> · </> : ''}{g.studentEmail}</span>
+      <div className="dt-scroll">
+        <table className="dt">
+          <thead><tr><th>Student</th><th>Exam</th><th>Course</th><th>Handed in</th><th className="dt-num">Mark</th><th className="dt-num">Score</th><th>Notes</th><th></th></tr></thead>
+          <tbody>
+            {!data && !error && <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>}
+            {data?.grades.map((g) => (
+              <tr key={g.id} style={tone(hueOf(g.studentName))}>
+                <td><span className="dt-line"><span className="dt-title" title={g.studentEmail}>{g.studentName}</span>{g.studentNo && <span className="dt-small font-mono">{g.studentNo}</span>}</span></td>
+                <td><span className="dt-cut" title={g.examTitle}>{g.examTitle}</span></td>
+                <td>{g.courseCode ? <span className="dt-code">{g.courseCode}</span> : <span className="dt-small">no course</span>}</td>
+                <td>{shortDay(g.submittedAt)} <span className="dt-small">{shortTime(g.submittedAt)}</span></td>
+                <td className="dt-num">{g.score}{g.max != null && <span className="dt-small"> / {g.max}</span>}</td>
+                <td className={`dt-num ${g.percent == null ? 'dt-none' : g.percent >= 50 ? 'dt-ok' : 'dt-bad'}`}>{g.percent == null ? '—' : `${g.percent}%`}</td>
+                <td><span className="dt-badges">
                   {g.toMark > 0 && <span className="badge badge-warn">{g.toMark} to mark</span>}
                   {g.serious > 0 && <span className="badge badge-bad">{g.serious} serious</span>}
                   {g.review && g.review !== 'pending' && <span className="badge">{g.review}</span>}
-                </span>
-                <span className="row-sub">📝 {g.examTitle} · {g.courseCode ? <><b>{g.courseCode}</b> {g.courseName}</> : 'no course'} · handed in {when(g.submittedAt)}</span>
-              </span>
-              <Nums items={[
-                { n: <>{g.score}{g.max != null && <small> / {g.max}</small>}</>, label: 'mark' },
-                { n: g.percent == null ? '—' : `${g.percent}%`, label: 'score', cls: g.percent == null ? 'row-num-none' : g.percent >= 50 ? 'row-num-ok' : 'row-num-bad' },
-              ]} />
-              <span className="row-actions"><Link href={`/teacher/attempts/${g.id}`} className="btn">Paper →</Link></span>
-            </div>
-          </li>
-        ))}
-        {data && data.grades.length === 0 && <li className="row-empty">No handed-in papers match.</li>}
-      </ul>
+                </span></td>
+                <td className="dt-actions"><Link href={`/teacher/attempts/${g.id}`} className="dt-btn">Paper →</Link></td>
+              </tr>
+            ))}
+            {data && data.grades.length === 0 && <tr><td colSpan={8} className="dt-empty">No handed-in papers match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
       {data && <Pager total={data.total} page={page} size={data.pageSize} setPage={setPage} what="paper(s)" />}
     </div>
   );

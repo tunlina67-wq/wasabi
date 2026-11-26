@@ -1,5 +1,6 @@
 // utils/verificationFiles.ts
-// The files a teacher sends with their verification request: a CV (required) and a teaching certificate (optional).
+// The file a teacher sends with their verification request: their teaching certificate or credential (required).
+// (Older requests also carried a CV; parseCv stays for reading what the code once accepted.)
 // Checked by their first bytes, not only by their name. Max 3 MB each.
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const FILE_TYPES: Record<string, (b: Buffer) => boolean> = {

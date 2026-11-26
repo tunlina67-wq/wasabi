@@ -46,7 +46,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setMaster(!!me.master);
         // a student must have a student ID (not checked in an admin's "View as" test session)
         setNeedsId(me.role === "student" && !me.studentNo && !me.viewAs);
-        // a teacher works only once a platform admin has approved them (their CV): until then, the verification page
+        // a teacher works only once a platform admin has approved them (their teaching certificate): until then, the verification page
         setNeedsApproval(me.role === "teacher" && me.teacherApproved === false);
         setRole(me.role);
       })
