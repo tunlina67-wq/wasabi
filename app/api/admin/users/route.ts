@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
               (SELECT v.status FROM teacher_verifications v WHERE v.user_id = users.id) AS verification,
               NULL AS schools,
               (SELECT COUNT(*) FROM courses c WHERE c.teacher_id = users.id) AS courses,
-              email_verified_at IS NOT NULL AS email_verified
+              email_verified_at IS NOT NULL AS email_verified, student_no
          FROM users ${clause}
         ORDER BY (status = 'pending') DESC, created_at DESC, id
         LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, args);

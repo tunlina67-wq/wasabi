@@ -731,3 +731,29 @@ input[type="password"]::-ms-clear { display: none; }
 .verify-drop-small { padding: .8rem 1rem; }
 .verify-drop-on { border-style: solid; border-color: rgb(34 197 94 / .6); background: rgb(34 197 94 / .06); }
 @media (max-width: 480px) { .verify-steps { flex-direction: column; } }
+
+/* ---------- the start page's opening: the particle laptop (components/ParticleIntro.tsx) ---------- */
+.intro { position: relative; height: 100vh; min-height: 520px; overflow: hidden; background: #040509; }
+.intro-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+.intro-text {
+  position: absolute; left: clamp(1.25rem, 6vw, 6rem); bottom: clamp(2.5rem, 12vh, 7rem); max-width: 34rem; pointer-events: none;
+  opacity: 0; transform: translateY(18px); transition: opacity 1.2s ease, transform 1.2s cubic-bezier(.2,.8,.2,1);
+}
+.intro-text-on { opacity: 1; transform: none; }
+.intro-kicker { font-family: var(--font-mono), ui-monospace, monospace; font-size: .75rem; letter-spacing: .35em; text-transform: uppercase; color: rgb(148 163 184 / .85); }
+.intro-title {
+  margin-top: .3rem; font-size: clamp(3rem, 11vw, 7.5rem); font-weight: 900; line-height: .9; letter-spacing: -.04em;
+  background: linear-gradient(100deg, #fff 10%, #93c5fd 45%, #c4b5fd 70%, #f0abfc 95%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 10px 40px rgb(99 102 241 / .35));
+}
+.intro-sub { margin-top: .7rem; font-size: clamp(1rem, 2.2vw, 1.35rem); color: #cbd5e1; }
+.intro-go {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: .5rem; margin-top: 1.4rem; padding: .7rem 1.4rem; border-radius: 999px;
+  font-weight: 600; color: #fff; border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .06); backdrop-filter: blur(6px);
+  transition: background .25s, transform .25s;
+}
+.intro-go:hover { background: rgb(255 255 255 / .14); transform: translateY(-2px); }
+.intro-go span { animation: intro-bob 1.6s ease-in-out infinite; }
+@keyframes intro-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+@media (max-width: 700px) { .intro-text { left: 1.25rem; right: 1.25rem; bottom: 2rem; } }
+@media (prefers-reduced-motion: reduce) { .intro-text { transition: none; } .intro-go span { animation: none; } }

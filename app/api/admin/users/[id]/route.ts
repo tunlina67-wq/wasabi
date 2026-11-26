@@ -5,6 +5,9 @@
 //         { action: 'disable', reason }               → stop an account from logging in (data is kept)
 //         { action: 'enable' }                        → switch a disabled account back on
 //         { action: 'set_role', role }                → student | teacher | admin
+//         { action: 'edit', name?, email?, studentNo? } → correct a person's details (email: must be free; they are told
+//                                                        at the old and the new address)
+//         { action: 'set_password', password }        → give them a new password (8+); they are emailed that it changed
 //   DELETE                                            → remove an account that has no exam data at all
 // Every change and its log entry are saved in ONE transaction. Refusals that matter are logged too.
 import { NextRequest, NextResponse } from 'next/server';
@@ -13,6 +16,9 @@ import { getUserFromRequest, revokeUserSessions } from '@/utils/auth';
 import { requireAdmin, isRole } from '@/utils/roles';
 import { audit, AUDIT } from '@/utils/audit';
 import { sendMail, runInBackground } from '@/utils/mailer';
+import bcrypt from 'bcryptjs';
+import { isValidEmail, normalizeEmail } from '@/utils/email';
+import { cleanStudentNo } from '@/utils/studentNo';
 
 type Ctx = { params: Promise<{ id: string }> };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -63,6 +69,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       const u = found[0];
       if (!u) throw new Refusal('User not found', 404);
       let approved: { email: string; name: string; role: string } | null = null;
+      const mails: { to: string; subject: string; text: string }[] = []; // sent after saving
+      let signOut = false; // their open sessions end (new email or password)
       const self = u.id === auth.user.id;
       const stamp = `status_changed_at = NOW(), status_changed_by = ?`;
 
@@ -113,12 +121,63 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
           await audit(conn, actor, AUDIT.ROLE_CHANGED, target, { email: u.email, from: u.role, to: body.role });
           break;
         }
+        case 'edit': {
+          const sets: string[] = []; const args: (string | null)[] = []; const changed: Record<string, unknown> = {};
+          if (typeof body.name === 'string') {
+            const name = body.name.trim().slice(0, 255);
+            if (name.length < 2) throw new Refusal('Enter their name');
+            if (name !== u.name) { sets.push('name = ?'); args.push(name); changed.name = { from: u.name, to: name }; }
+          }
+          if (typeof body.email === 'string') {
+            const email = normalizeEmail(body.email);
+            if (!isValidEmail(email)) throw new Refusal('Enter a valid email address');
+            if (email !== String(u.email).toLowerCase()) {
+              const [taken]: any = await conn.execute(`SELECT 1 FROM users WHERE LOWER(email) = ? AND id <> ? LIMIT 1`, [email, id]);
+              if (taken.length) throw new Refusal('Another account already uses this email', 409);
+              // the new address is taken as checked by the admin: they log in with it from now on
+              sets.push('email = ?', 'email_verified_at = NOW()'); args.push(email);
+              changed.email = { from: u.email, to: email };
+              signOut = true;
+              const text = `Hi ${u.name},
+
+A WASABI admin changed the email of your account from ${u.email} to ${email}. Log in with the new address from now on.
+
+If you did not ask for this, reply to this email.`;
+              mails.push({ to: u.email, subject: 'Your WASABI email was changed', text }, { to: email, subject: 'Your WASABI email was changed', text });
+            }
+          }
+          if (body.studentNo !== undefined && u.role === 'student') {
+            const c = cleanStudentNo(body.studentNo);
+            if (!c.ok) throw new Refusal(c.error);
+            sets.push('student_no = ?'); args.push(c.value); changed.studentNo = c.value;
+          }
+          if (!sets.length) throw new Refusal('Nothing to change', 409);
+          await conn.execute(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, [...args, id]);
+          await audit(conn, actor, 'user_details_changed', target, { email: u.email, changed });
+          break;
+        }
+        case 'set_password': {
+          const pw = typeof body.password === 'string' ? body.password : '';
+          if (pw.length < 8 || pw.length > 200) throw new Refusal('The new password needs at least 8 characters');
+          if (self) throw new Refusal('Change your own password on your profile page', 400);
+          await conn.execute(`UPDATE users SET password_hash = ? WHERE id = ?`, [await bcrypt.hash(pw, 10), id]);
+          await audit(conn, actor, 'password_set_by_admin', target, { email: u.email });
+          signOut = true;
+          mails.push({ to: u.email, subject: 'Your WASABI password was changed',
+            text: `Hi ${u.name},
+
+A WASABI admin set a new password for your account. Use the password they gave you to log in.
+
+If you did not ask for this, reply to this email.` });
+          break;
+        }
         default:
           throw new Refusal('Unknown action');
       }
 
       await conn.commit();
-      if (body.action === 'disable' || body.action === 'set_role') revokeUserSessions(id); // takes effect now, not at the next login
+      if (body.action === 'disable' || body.action === 'set_role' || signOut) revokeUserSessions(id); // takes effect now, not at the next login
+      for (const m of mails) runInBackground(() => sendMail(m), 'admin: change email failed');
       if (approved) {
         // best effort: the approval is saved even if the email cannot be sent
         const a = approved;
@@ -129,7 +188,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         }), 'admin: approval email failed');
       }
       const [after]: any = await conn.execute(
-        `SELECT id, name, email, role, status, status_reason, status_changed_at, created_at, email_verified_at IS NOT NULL AS email_verified
+        `SELECT id, name, email, role, status, status_reason, status_changed_at, created_at, email_verified_at IS NOT NULL AS email_verified, student_no
            FROM users WHERE id = ?`, [id]);
       return NextResponse.json({ ok: true, user: after[0] });
     } catch (e: any) {

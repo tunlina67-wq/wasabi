@@ -1,8 +1,8 @@
 import Link from 'next/link';
+import ParticleIntro from '@/components/ParticleIntro';
 
-// The start page: what WASABI is, and one way in for each kind of user.
-// Student / teacher open sign-up with that role chosen. (Prototype: the "Join as an Organization" card is removed;
-// schools are hidden while PROTOTYPE_MODE=1, see next.config.ts.)
+// The start page: an opening animation, what WASABI is, and one way in for each kind of user.
+// Student / teacher open sign-up with that role chosen.
 
 const FEATURES = [
   {
@@ -39,9 +39,11 @@ const JOIN = [
 export default function Home() {
   return (
     <main className="min-h-screen bg-gray-950 text-gray-100">
-      <div className="mx-auto flex max-w-5xl flex-col items-center px-4 py-16 sm:py-24">
+      {/* the opening: the laptop picture made of particles, blowing away (components/ParticleIntro.tsx) */}
+      <ParticleIntro />
+      <div id="start" className="mx-auto flex max-w-5xl scroll-mt-4 flex-col items-center px-4 py-16 sm:py-24">
         {/* name + one-line summary */}
-        <h1 className="text-5xl font-extrabold tracking-tight text-blue-500 sm:text-6xl">WASABI</h1>
+        <h2 className="text-5xl font-extrabold tracking-tight text-blue-500 sm:text-6xl">WASABI</h2>
         <p className="mt-3 text-lg text-gray-300 sm:text-xl">AI-proctored online exams</p>
         <p className="mt-4 max-w-2xl text-center text-gray-400">
           A complete exam system for teachers and their classes: build exams, let students take them securely from

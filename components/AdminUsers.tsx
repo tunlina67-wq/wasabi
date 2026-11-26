@@ -10,7 +10,7 @@ type Role = 'student' | 'teacher' | 'admin';
 type Status = 'pending' | 'active' | 'rejected' | 'disabled';
 type User = {
   id: string; name: string; email: string; role: Role; status: Status; status_reason: string | null; created_at: string;
-  email_verified?: number | boolean;
+  email_verified?: number | boolean; student_no?: string | null;
   is_test?: number | boolean;
   verification?: string | null; schools?: string | null; courses?: number;
 };
@@ -25,7 +25,7 @@ type OrgRow = {
 };
 
 const TITLE: Record<Tab, { title: string; sub: string }> = {
-  student: { title: 'Students', sub: 'Every student account. Open the Teachers or Organizations page for the others.' },
+  student: { title: 'Students', sub: 'Every student account. Open the Teachers page for teachers.' },
   teacher: { title: 'Teachers', sub: 'Teachers, with their verification.' },
   org: { title: 'Organizations', sub: 'Schools on WASABI: status, plan and members. Open one to manage it.' },
   admin: { title: 'Platform admins', sub: 'Accounts that run WASABI, and admin requests waiting for approval.' },
@@ -83,6 +83,7 @@ const ACTION_LABEL: Record<string, string> = {
   user_created: 'Added a user', role_changed: 'Changed a role', teacher_approved: 'Approved a teacher', teacher_rejected: 'Rejected a teacher',
   admin_approved: 'Approved an admin request', admin_rejected: 'Rejected an admin request',
   user_disabled: 'Disabled an account', user_enabled: 'Switched an account on', user_deleted: 'Deleted an account',
+  user_details_changed: 'Changed a person’s details', password_set_by_admin: 'Set a new password',
   admin_action_denied: 'Refused (not done)', admin_bootstrap: 'First admin set up',
 };
 const field = 'rounded border bg-[var(--background,white)] px-2 py-1 text-sm';
@@ -116,7 +117,9 @@ function detailText(e: Entry): string {
 
 // ---- one row of the table ----
 function Row({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; onAct: (id: string, body: object) => Promise<boolean> }) {
-  const [mode, setMode] = useState<null | 'role' | 'disable' | 'reject' | 'delete'>(null);
+  const [mode, setMode] = useState<null | 'role' | 'disable' | 'reject' | 'delete' | 'edit' | 'password'>(null);
+  const [form, setForm] = useState({ name: u.name, email: u.email, studentNo: u.student_no ?? '' });
+  const [pw, setPw] = useState('');
   const [role, setRole] = useState<Role>(u.role);
   const [reason, setReason] = useState('');
   const isMe = u.id === me;
@@ -127,6 +130,7 @@ function Row({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; onAct
       <td className="p-2">
         <div className="font-semibold">{u.name}{isMe && <span className="ml-1 text-xs opacity-60">(you)</span>}</div>
         <div className="text-xs opacity-70">{u.email}</div>
+        {u.role === 'student' && <div className="text-xs opacity-70">Student ID: <span className="font-mono">{u.student_no || '—'}</span></div>}
         {!!Number(u.is_test) && <span className="badge badge-info mt-1">admin test account</span>}
         {u.role === 'teacher' && (
           <div className="mt-1 flex flex-wrap gap-1">
@@ -162,8 +166,39 @@ function Row({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; onAct
               {u.status === 'active' && <button disabled={busy} onClick={() => setMode(mode === 'role' ? null : 'role')} className="rounded border px-3 py-1 text-sm">Change role…</button>}
               {u.status === 'active' && <button disabled={busy} onClick={() => setMode(mode === 'disable' ? null : 'disable')} className="rounded border px-3 py-1 text-sm">Disable…</button>}
               {u.status === 'disabled' && <button disabled={busy} onClick={() => done({ action: 'enable' })} className="auth-button px-3 py-1 text-sm">Switch on</button>}
+              <button disabled={busy} onClick={() => { setForm({ name: u.name, email: u.email, studentNo: u.student_no ?? '' }); setMode(mode === 'edit' ? null : 'edit'); }} className="rounded border px-3 py-1 text-sm">Edit details…</button>
+              <button disabled={busy} onClick={() => { setPw(''); setMode(mode === 'password' ? null : 'password'); }} className="rounded border px-3 py-1 text-sm">New password…</button>
               <button disabled={busy} onClick={() => setMode(mode === 'delete' ? null : 'delete')} className="rounded border px-3 py-1 text-sm text-red-500">Delete…</button>
             </div>
+            {mode === 'edit' && (
+              <form className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2" style={{ background: 'var(--surface-2)' }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const body: Record<string, string> = { action: 'edit' };
+                  if (form.name.trim() !== u.name) body.name = form.name;
+                  if (form.email.trim().toLowerCase() !== u.email.toLowerCase()) {
+                    if (!confirm(`Change the login email of ${u.name} to ${form.email.trim()}? They are told at both addresses and signed out.`)) return;
+                    body.email = form.email;
+                  }
+                  if (u.role === 'student' && form.studentNo.trim() !== (u.student_no ?? '')) body.studentNo = form.studentNo;
+                  done(body);
+                }}>
+                <label className="text-xs">Name<input className={`${field} mt-0.5 w-full`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={255} /></label>
+                <label className="text-xs">Email (their login)<input type="email" className={`${field} mt-0.5 w-full`} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
+                {u.role === 'student' && <label className="text-xs">Student ID<input className={`${field} mt-0.5 w-full font-mono`} value={form.studentNo} onChange={(e) => setForm({ ...form, studentNo: e.target.value })} required maxLength={30} /></label>}
+                <div className="flex items-end gap-2 sm:col-span-2">
+                  <button disabled={busy} className="auth-button mt-0 w-auto px-4 py-1 text-sm">Save details</button>
+                  <button type="button" onClick={() => setMode(null)} className="rounded border px-3 py-1 text-sm">Cancel</button>
+                </div>
+              </form>
+            )}
+            {mode === 'password' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input type="text" aria-label="New password" autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New password (8+ characters)" minLength={8} className={`${field} w-56 font-mono`} />
+                <button disabled={busy || pw.length < 8} onClick={() => { if (confirm(`Set this new password for ${u.name}? They are signed out and emailed that it changed. Give them the password yourself.`)) done({ action: 'set_password', password: pw }); }}
+                  className="auth-button px-3 py-1 text-sm">Set password</button>
+              </div>
+            )}
             {mode === 'role' && (
               <div className="flex flex-wrap items-center gap-2">
                 <select aria-label={`New role for ${u.name}`} value={role} onChange={(e) => setRole(e.target.value as Role)} className={field}>
