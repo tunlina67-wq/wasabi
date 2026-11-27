@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { MODE_LABEL } from '@/utils/examRules';
 import { examPhase, PHASE_BADGE, type ExamPhase } from '@/utils/examPhase';
 import { SpaceTabs, useTeacherSpace, whenText } from '@/components/TeacherSpace';
+import { hueOf, tone } from '@/components/ListBits';
 
 const FILTERS: { key: 'all' | ExamPhase; label: string }[] = [
   { key: 'all', label: 'All' }, { key: 'ongoing', label: 'Ongoing' }, { key: 'upcoming', label: 'Upcoming' },
@@ -57,7 +58,7 @@ export default function TeacherExams() {
       <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Show">
         {FILTERS.map((f) => (
           <button key={f.key} onClick={() => setFilter(f.key)} aria-pressed={filter === f.key}
-            className={`badge px-3 py-1 text-sm ${filter === f.key ? 'border-blue-500 bg-blue-500/20 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>
+            className="chip-filter">
             {f.label} <span className="ml-1 opacity-70">{count(f.key)}</span>
           </button>
         ))}
@@ -69,27 +70,30 @@ export default function TeacherExams() {
           {t.spaceExams.length ? 'No exam matches.' : <>No exams yet. Open a course in <Link href={`/teacher/courses${t.spaceQuery}`} className="underline">Courses</Link> and add one there.</>}
         </p>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-2xl border" style={{ background: 'var(--surface)' }}>
-          {shown.map((x) => {
-            const ph = phase(x);
-            return (
-              <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <Link href={`/teacher/exams/${x.id}`} className="group min-w-0 flex-1">
-                  <span className="block font-medium text-slate-100 group-hover:text-blue-300">{x.title}</span>
-                  <span className="block text-xs text-slate-400">{x.course_code}{x.section_name ? ` · section ${x.section_name}` : ''} · {MODE_LABEL[x.mode]}</span>
-                </Link>
-                <span className="flex items-center gap-3">
-                  <span className="text-right text-sm">
-                    <span className="block tabular-nums text-slate-200">{whenText(x.start_time)}</span>
-                    <span className="block text-xs text-slate-400">{x.duration_minutes} min</span>
-                  </span>
-                  <span className={`badge ${PHASE_BADGE[ph].cls}`}>{PHASE_BADGE[ph].text}</span>
-                  {(ph === 'finished' || ph === 'ongoing') && <Link href={`/teacher/exams/${x.id}/results`} className="btn px-3 py-1 text-sm">Results</Link>}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="dt-scroll">
+          <table className="dt">
+            <thead><tr><th>When</th><th>Exam</th><th>Course</th><th>Mode</th><th className="dt-num">Minutes</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {shown.map((x) => {
+                const ph = phase(x);
+                return (
+                  <tr key={x.id} className={ph === 'ongoing' ? 'dt-live' : ''} style={tone(hueOf(x.course_code ?? x.title))}>
+                    <td>{x.start_time ? whenText(x.start_time) : <span className="dt-small">no date</span>}</td>
+                    <td><Link href={`/teacher/exams/${x.id}`} className="dt-title dt-cut hover:underline" title={x.title}>{x.title}</Link></td>
+                    <td>{x.course_code ? <span className="dt-code">{x.course_code}</span> : <span className="dt-small">—</span>}{x.section_name && <span className="dt-small"> · {x.section_name}</span>}</td>
+                    <td className="dt-small">{MODE_LABEL[x.mode]}</td>
+                    <td className="dt-num">{x.duration_minutes}</td>
+                    <td><span className={`badge ${PHASE_BADGE[ph].cls}`}>{PHASE_BADGE[ph].text}</span></td>
+                    <td className="dt-actions">
+                      {(ph === 'finished' || ph === 'ongoing') && <Link href={`/teacher/exams/${x.id}/results`} className="dt-btn">Results</Link>}
+                      <Link href={`/teacher/exams/${x.id}`} className="dt-btn">Open →</Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </main>
   );

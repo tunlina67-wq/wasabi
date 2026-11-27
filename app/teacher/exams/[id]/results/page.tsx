@@ -272,8 +272,8 @@ ${plural(writing, 'student')} still writing will have their papers handed in wit
       </div>
 
       {loading ? <p className="opacity-70">Loading…</p> : (
-        <div className="table-wrap">
-          <table>
+        <div className="dt-scroll">
+          <table className="dt">
             <thead>
               <tr>
                 <th className="p-2">Student</th><th className="p-2">Status</th><th className="p-2">Grading</th>

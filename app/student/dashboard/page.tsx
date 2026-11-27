@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { hueOf, tone } from '@/components/ListBits';
 import JoinCourse, { type CourseStats, type OpenCourse } from '@/components/JoinCourse';
 
 type Exam = {
@@ -157,16 +158,16 @@ function PastRow({ e, p, course = true }: { e: Exam; p: Phase; course?: boolean 
   const pct = e.grade && e.grade.max > 0 ? Math.round((e.grade.score / e.grade.max) * 100) : null;
   const hue = pct === null ? 220 : Math.round(Math.min(100, pct) * 1.2); // red → yellow → green
   return (
-    <li className="past-row" data-open={open}>
+    <li className="past-row" data-open={open} style={tone(hueOf(e.course.code))}>
       <button type="button" className="past-row-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {course && <span className="dt-code" title={e.course.name}>{e.course.code}</span>}
         <span className="min-w-0 flex-1 text-left">
-          {course && <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{e.course.code} · {e.course.name}</span>}
-          <span className="block font-medium text-slate-100">{e.title}</span>
-          <span className="block text-xs text-slate-500">{when(e.startTime)}</span>
+          <span className="block truncate font-semibold text-slate-100">{e.title}</span>
+          <span className="block text-xs text-slate-500">{when(e.startTime)}{course && <> · {e.course.name}</>}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {e.grade
-            ? <span className="grade-pill">🎓 <b>{e.grade.score}</b><span className="opacity-60"> / {e.grade.max}</span></span>
+            ? <span className="past-score"><b className={pct === null ? '' : pct >= 50 ? 'dt-ok' : 'dt-bad'}>{pct ?? '—'}%</b><span>{e.grade.score} / {e.grade.max}</span></span>
             : <span className={`badge ${e.myStatus === 'submitted' ? 'badge-ok' : e.myStatus === 'banned' ? 'badge-bad' : ''}`}>{status}</span>}
           <span className="past-row-chevron" aria-hidden>›</span>
         </span>
@@ -248,7 +249,7 @@ function CourseView({ course, upcoming, finished, now, onBack }: {
         </div>
       ))}
       {tab === 'finished' && (finished.length ? (
-        <ul className="space-y-2 text-sm">
+        <ul className="past-list text-sm">
           {finished.map(({ e, p }) => <PastRow key={e.id} e={e} p={p} course={false} />)}
         </ul>
       ) : (
@@ -465,7 +466,7 @@ export default function StudentDashboard() {
           <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-400">No past exams{tabs.length > 1 ? ' here' : ''} yet. Exams you took appear here, with your grade once your teacher sends it.</p>
         ) : (
             <section>
-              <ul className="space-y-2 text-sm">
+              <ul className="past-list text-sm">
                 {past.map(({ e, p }) => <PastRow key={e.id} e={e} p={p} />)}
               </ul>
             </section>

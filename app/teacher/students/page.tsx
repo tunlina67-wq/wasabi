@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { hueOf, tone } from '@/components/ListBits';
 
 type Row = {
   courseId: string; code: string; courseName: string; school: string | null; orgId: string | null;
@@ -64,22 +65,27 @@ export default function MyStudents() {
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
       {!rows && !error && <p className="mt-4 text-slate-400">Loading…</p>}
       {rows && (
-        <div className="table-wrap mt-4">
-          <table>
-            <thead><tr><th>Course</th><th>Term</th><th>Section</th><th>Name</th><th>Email</th><th>Student ID</th></tr></thead>
+        <div className="dt-scroll mt-4">
+          <table className="dt">
+            <thead><tr><th>Student</th><th>Student ID</th><th>Email</th><th>Course</th><th>Term</th><th>Section</th></tr></thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={`${r.courseId}-${r.studentId}`} className="cursor-pointer hover:bg-white/[0.03]"
+                <tr key={`${r.courseId}-${r.studentId}`} className="cursor-pointer" style={tone(hueOf(r.name))}
                   onClick={() => router.push(`/teacher/courses/${r.courseId}?tab=students`)} title="Open this course's Students tab">
-                  <td><b className="text-slate-100">{r.code}</b> <span className="text-xs text-slate-400">{r.courseName}</span>{r.school && <span className="badge ml-1">{r.school}</span>}</td>
-                  <td className="text-xs">{r.term ?? '—'}{r.termStatus === 'ended' && <span className="text-slate-500"> (ended)</span>}</td>
-                  <td>{r.section ?? <span className="text-slate-500">—</span>}</td>
-                  <td className="font-medium text-slate-100">{r.name}{r.accountName !== r.name && <span className="block text-xs text-slate-500">account: {r.accountName}</span>}</td>
-                  <td className="text-xs text-slate-400">{r.email}</td>
-                  <td className="font-mono text-xs">{r.studentNo ?? <span className="text-slate-500">—</span>}</td>
+                  <td>
+                    <span className="dt-name">
+                      <span className="person-avatar" aria-hidden>{r.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'}</span>
+                      <span className="dt-line"><span className="dt-title">{r.name}</span>{r.accountName !== r.name && <span className="dt-small">account: {r.accountName}</span>}</span>
+                    </span>
+                  </td>
+                  <td className="font-mono">{r.studentNo ?? <span className="dt-small">—</span>}</td>
+                  <td className="dt-small">{r.email}</td>
+                  <td style={tone(hueOf(r.code))}><span className="dt-code">{r.code}</span> <span className="dt-small">{r.courseName}</span>{r.school && <span className="badge ml-1">{r.school}</span>}</td>
+                  <td>{r.term ?? '—'}{r.termStatus === 'ended' && <span className="dt-small"> (ended)</span>}</td>
+                  <td><b>{r.section ?? <span className="dt-small">—</span>}</b></td>
                 </tr>
               ))}
-              {shown.length === 0 && <tr><td colSpan={6} className="p-4 text-center text-slate-400">No students here yet.</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={6} className="dt-empty">No students here yet.</td></tr>}
             </tbody>
           </table>
         </div>

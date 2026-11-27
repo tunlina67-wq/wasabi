@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import SectionPicker from '@/components/SectionPicker';
+import { hueOf, tone } from '@/components/ListBits';
 import { SpaceTabs, useTeacherSpace, type TCourse } from '@/components/TeacherSpace';
 
 export default function TeacherCourses() {
@@ -94,37 +95,42 @@ export default function TeacherCourses() {
           {t.spaceCourses.length ? 'No course matches your search.' : t.canTeachHere ? 'No courses yet. Press "+ New course" to add your first one.' : 'No courses here.'}
         </p>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-2xl border" style={{ background: 'var(--surface)' }}>
-          {shown.map((c) => {
-            const pending = Number(c.pending_requests ?? 0);
-            return (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <Link href={`/teacher/courses/${c.id}`} className="group min-w-0 flex-1">
-                  <span className="block text-xs font-semibold uppercase tracking-wider text-blue-400">{c.code}{c.active_batch ? ` · ${c.active_batch}` : ''}</span>
-                  <span className="block truncate font-semibold text-slate-100 group-hover:text-blue-300">{c.name}</span>
-                  <span className="block text-xs text-slate-400">
-                    {c.exam_count} exam{Number(c.exam_count) === 1 ? '' : 's'}
-                    {c.my_sections && <span className="badge badge-info ml-1.5">{Number(c.section_only) ? 'you teach' : 'you also teach'} section {c.my_sections}</span>}
-                    {pending > 0 && <span className="badge badge-warn ml-1.5">{pending} waiting to join</span>}
-                  </span>
-                </Link>
-                <span className="flex shrink-0 gap-1.5">
-                  {/* this course's students (its Students tab), with how many there are */}
-                  <Link href={`/teacher/courses/${c.id}?tab=students`} className="btn px-3 py-1 text-sm" title={`Students of ${c.code}`}>
-                    👥 {c.student_count} student{Number(c.student_count) === 1 ? '' : 's'}
-                    {pending > 0 && <span className="badge badge-warn ml-1.5">+{pending}</span>}
-                  </Link>
-                  {!Number(c.section_only) && <Link href={`/teacher/courses/${c.id}?tab=settings`} className="btn px-3 py-1 text-sm">✏️ Edit</Link>}
-                  {!Number(c.section_only) && (
-                    <button onClick={() => remove(c)} disabled={busy === c.id} className="btn px-3 py-1 text-sm text-red-300 hover:border-red-500/60">
-                      {busy === c.id ? 'Deleting…' : '🗑 Delete'}
-                    </button>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="dt-scroll">
+          <table className="dt">
+            <thead><tr><th>Code</th><th>Course</th><th>Running term</th><th className="dt-num">Students</th><th className="dt-num">Exams</th><th></th></tr></thead>
+            <tbody>
+              {shown.map((c) => {
+                const pending = Number(c.pending_requests ?? 0);
+                return (
+                  <tr key={c.id} style={tone(hueOf(c.code))}>
+                    <td><Link href={`/teacher/courses/${c.id}`}><span className="dt-code">{c.code}</span></Link></td>
+                    <td>
+                      <span className="dt-line">
+                        <Link href={`/teacher/courses/${c.id}`} className="dt-title dt-cut hover:underline" title={c.name}>{c.name}</Link>
+                        {c.my_sections && <span className="badge badge-info">{Number(c.section_only) ? 'you teach' : 'you also teach'} {c.my_sections}</span>}
+                      </span>
+                    </td>
+                    <td>{c.active_batch ? <span className="badge badge-ok">● {c.active_batch}</span> : <span className="dt-small">none</span>}</td>
+                    <td className="dt-num">
+                      <Link href={`/teacher/courses/${c.id}?tab=students`} className="hover:underline" title={`Students of ${c.code}`}>{c.student_count}</Link>
+                      {pending > 0 && <span className="badge badge-warn ml-1.5" title="waiting to join">+{pending}</span>}
+                    </td>
+                    <td className="dt-num">{c.exam_count}</td>
+                    <td className="dt-actions">
+                      <Link href={`/teacher/courses/${c.id}`} className="dt-btn">Open →</Link>
+                      {!Number(c.section_only) && <Link href={`/teacher/courses/${c.id}?tab=settings`} className="dt-btn" title="Edit course" aria-label={`Edit ${c.code}`}>✏️</Link>}
+                      {!Number(c.section_only) && (
+                        <button onClick={() => remove(c)} disabled={busy === c.id} className="dt-btn dt-btn-del" title={`Delete ${c.code}`} aria-label={`Delete ${c.code}`}>
+                          {busy === c.id ? '…' : '🗑'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </main>
   );

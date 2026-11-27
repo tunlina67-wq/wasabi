@@ -1385,3 +1385,27 @@ html[data-theme="light"] .dt-code { color: #fff; border: 0; background: linear-g
 .dt-cut { display: inline-block; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .dt td { padding-top: .4rem; padding-bottom: .4rem; }
 .dt .person-avatar { width: 1.75rem; height: 1.75rem; font-size: .66rem; }
+
+/* ---------- student: past exams as one compact list that scrolls inside its box (app/student/dashboard) ---------- */
+.past-list { max-height: min(70vh, 46rem); overflow: auto; list-style: none; padding: 0; border: 1px solid var(--line); border-radius: .9rem; background: var(--surface); overscroll-behavior: contain; }
+.past-list .past-row { position: relative; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
+.past-list .past-row:last-child { border-bottom: 0; }
+.past-list .past-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: hsl(var(--h, 220) var(--tone-s) var(--tone-fill-l)); }
+.past-list .past-row[data-open="true"] { background: rgb(var(--tint-rgb) / .03); }
+.past-list .past-row-head { padding: .55rem .9rem .55rem 1rem; border-radius: 0; }
+.past-list .past-row-head:hover { background: rgb(var(--tint-rgb) / .04); }
+.past-row-head .dt-code { flex-shrink: 0; min-width: 4.4rem; text-align: center; }
+.past-score { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.past-score b { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.past-score b.dt-ok { color: var(--ink-green-3); } .past-score b.dt-bad { color: var(--ink-red-3); }
+.past-score span { font-size: .68rem; color: var(--muted); }
+html[data-theme="manga"] .past-list { border: 2.5px solid #111; border-radius: .35rem; box-shadow: 4px 4px 0 #111; background: #fff; }
+html[data-theme="manga"] .past-list .past-row { border-bottom: 1.5px solid #111 !important; box-shadow: none !important; }
+html[data-theme="manga"] .past-list .past-row::before { width: 5px; background: #111; }
+html[data-theme="notebook"] .past-list { border: 1.5px solid rgb(30 41 140 / .25); border-radius: .45rem; background: #fffef9; }
+html[data-theme="notebook"] .past-list .past-row { background: transparent !important; border: 0 !important; border-bottom: 1px solid rgb(59 90 200 / .16) !important; box-shadow: none !important; }
+html[data-theme="notebook"] .past-list .past-row::before { width: 5px; background: hsl(var(--h, 220) 85% 55% / .85); }
+html[data-theme="notebook"] .past-score b { font-family: var(--font-marker), sans-serif; font-weight: 400; }
+/* the results page's student table: headings stay on top while it scrolls */
+.table-wrap.dt-scroll { overflow: auto; }
+html[data-theme="notebook"] .dt-code { background: repeating-linear-gradient(-12deg, hsl(var(--h) 75% 36%) 0 3px, hsl(var(--h) 75% 42%) 3px 6px) !important; color: #fff; text-shadow: 0 1px 0 rgb(0 0 0 / .25); }
