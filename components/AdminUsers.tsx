@@ -114,7 +114,7 @@ function Person({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; on
           <span className="dt-name">
             <span className="person-avatar" aria-hidden>{initials(u.name)}</span>
             <span className="dt-line">
-              <span className="dt-title">{u.name}</span>{isMe && <span className="dt-small">(you)</span>}
+              {u.role === 'teacher' ? <Link href={`/admin/teachers/${u.id}`} className="dt-title hover:underline" title="Open the teacher: account and all courses">{u.name}</Link> : <span className="dt-title">{u.name}</span>}{isMe && <span className="dt-small">(you)</span>}
               <span className="dt-badges">
                 <span className={`badge ${STATUS_BADGE[u.status]}`} title={u.status_reason ? `“${u.status_reason}”` : undefined}>{STATUS_LABEL[u.status]}</span>
                 {u.role === 'admin' && u.status === 'pending' && <span className="badge badge-warn">admin request</span>}

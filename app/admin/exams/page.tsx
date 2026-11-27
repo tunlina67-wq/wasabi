@@ -111,7 +111,7 @@ function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) =>
                   </span>
                 </td>
                 <td>{e.course_id ? <Link href={`/teacher/courses/${e.course_id}`} className="hover:underline" title={e.course_name ?? ''}><span className="dt-code">{e.course_code}</span></Link> : <span className="dt-small">—</span>}</td>
-                <td>{e.teacher_name}</td>
+                <td><Link href={`/admin/teachers/${e.teacher_id}`} className="hover:underline" title="Open the teacher">{e.teacher_name}</Link></td>
                 <td className="dt-num">{e.questions}</td>
                 <td className="dt-num">{e.handed_in}{e.attempts > e.handed_in && <span className="dt-small text-amber-300"> · {e.attempts - e.handed_in} writing</span>}</td>
                 <td className={`dt-num ${e.average == null ? 'dt-none' : e.average >= 50 ? 'dt-ok' : 'dt-bad'}`}>{e.average == null ? '—' : `${e.average}%`}</td>

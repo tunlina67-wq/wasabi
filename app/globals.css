@@ -1409,3 +1409,23 @@ html[data-theme="notebook"] .past-score b { font-family: var(--font-marker), san
 /* the results page's student table: headings stay on top while it scrolls */
 .table-wrap.dt-scroll { overflow: auto; }
 html[data-theme="notebook"] .dt-code { background: repeating-linear-gradient(-12deg, hsl(var(--h) 75% 36%) 0 3px, hsl(var(--h) 75% 42%) 3px 6px) !important; color: #fff; text-shadow: 0 1px 0 rgb(0 0 0 / .25); }
+
+/* ---------- admin: one teacher's page (app/admin/teachers/[id]) ---------- */
+.acct-card { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1.1rem; padding: 1.4rem 1.5rem; border: 1px solid var(--line); border-radius: 1.1rem;
+  background: linear-gradient(150deg, hsl(var(--h) var(--tone-s) var(--tone-fill-l) / var(--tone-bg)), transparent 55%), var(--surface); }
+.acct-avatar { display: grid; width: 4rem; height: 4rem; flex-shrink: 0; place-items: center; border-radius: 999px; font-size: 1.3rem; font-weight: 800;
+  color: hsl(var(--h) var(--tone-s) var(--tone-l)); background: hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .2); border: 2px solid hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .5); }
+.acct-nums { display: grid; grid-template-columns: repeat(2, minmax(5.5rem, 1fr)); gap: .45rem; }
+.acct-nums span { display: flex; flex-direction: column; align-items: center; padding: .45rem .6rem; border-radius: .75rem; font-size: .66rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); }
+.acct-nums b { font-size: 1.5rem; font-weight: 800; line-height: 1.15; letter-spacing: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.acct-actions { padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
+html[data-theme="light"] .acct-avatar { color: #fff; border: 0; background: linear-gradient(135deg, hsl(var(--h) 100% 60%), hsl(calc(var(--h) + 28) 100% 50%)); }
+html[data-theme="manga"] :is(.acct-card, .acct-actions) { border: 2.5px solid #111; border-radius: .35rem; box-shadow: 4px 4px 0 #111; background: #fff; }
+html[data-theme="manga"] .acct-avatar { color: #111; border: 2.5px solid #111; background: radial-gradient(circle, rgb(0 0 0 / .25) 1px, transparent 1.5px) 0 0 / 5px 5px, #fff; }
+html[data-theme="manga"] .acct-nums span { border: 2px solid #111; border-radius: .3rem; background: #fff; }
+html[data-theme="manga"] .acct-nums b { font-family: var(--font-manga), sans-serif; font-weight: 400; font-size: 1.8rem; }
+html[data-theme="notebook"] .acct-card { border: 2px solid hsl(var(--h) 70% 45% / .7); border-radius: var(--hand-edge); background: var(--crayon-grain), linear-gradient(160deg, hsl(var(--h) 90% 62% / .3), transparent 55%), #fffef9; }
+html[data-theme="notebook"] .acct-actions { border: 1.5px dashed rgb(30 41 140 / .3); border-radius: .45rem; background: #fffef9; }
+html[data-theme="notebook"] .acct-avatar { color: hsl(var(--h) 75% 28%); background: var(--crayon-grain), hsl(var(--h) 90% 62% / .55); border-radius: 46% 54% 50% 50% / 55% 45% 55% 45%; }
+html[data-theme="notebook"] .acct-nums span { border: 1.5px dashed hsl(var(--h) 60% 45% / .5); background: #fffef9; }
+html[data-theme="notebook"] .acct-nums b { font-family: var(--font-marker), sans-serif; font-weight: 400; color: hsl(var(--h) 70% 32%); }

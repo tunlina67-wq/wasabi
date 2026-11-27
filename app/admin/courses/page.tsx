@@ -92,7 +92,7 @@ export default function AdminCoursesPage() {
               <tr key={c.id} style={tone(hueOf(c.code))}>
                 <td><span className="dt-code">{c.code}</span></td>
                 <td><Link href={`/teacher/courses/${c.id}`} className="dt-title dt-cut hover:underline" title={c.name}>{c.name}</Link></td>
-                <td><Link href={`/t/${c.teacher_id}`} className="hover:underline" title={c.teacher_email}>{c.teacher_name}</Link></td>
+                <td><Link href={`/admin/teachers/${c.teacher_id}`} className="hover:underline" title={`${c.teacher_email} · open the teacher`}>{c.teacher_name}</Link></td>
                 <td title={`${c.batches} term${c.batches === 1 ? '' : 's'} in all`}>{c.active_batch ? <span className="badge badge-ok">● {c.active_batch}</span> : <span className="dt-small">none</span>}</td>
                 <td className="dt-num">{c.students}</td>
                 <td className="dt-num">{c.exam_count}</td>
