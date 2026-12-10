@@ -16,7 +16,7 @@ type Phase = 'draft' | 'upcoming' | 'live' | 'ended';
 type Exam = {
   id: string; title: string; status: string; mode: string; start_time: string | null; end_at: string | null; duration_minutes: number;
   is_practice: boolean; course_id: string | null; course_code: string | null; course_name: string | null; teacher_id: string; teacher_name: string;
-  questions: number; attempts: number; handed_in: number; students: number; average: number | null; phase: Phase;
+  questions: number; attempts: number; handed_in: number; students: number; phase: Phase;
 };
 type Grade = {
   id: string; examId: string; submittedAt: string; review: string | null; studentId: string; studentName: string; studentEmail: string;
@@ -92,15 +92,15 @@ function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) =>
           ['Course', (e) => e.course_code], ['Course name', (e) => e.course_name], ['Teacher', (e) => e.teacher_name],
           ['Starts', (e) => dateCell(e.start_time)], ['Ends', (e) => dateCell(e.end_at)], ['Minutes', (e) => e.duration_minutes],
           ['Questions', (e) => e.questions], ['Started', (e) => e.attempts], ['Handed in', (e) => e.handed_in], ['Students', (e) => e.students],
-          ['Average %', (e) => e.average], ['Exam ID', (e) => e.id]]} />
+          ['Exam ID', (e) => e.id]]} />
       </div>
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="dt-scroll">
         <table className="dt">
-          <thead><tr><th>When</th><th>Exam</th><th>Course</th><th>Teacher</th><th className="dt-num">Questions</th><th className="dt-num" title="Papers handed in / students who sit the exam">Handed in</th><th className="dt-num">Average</th><th></th></tr></thead>
+          <thead><tr><th>When</th><th>Exam</th><th>Course</th><th>Teacher</th><th className="dt-num">Questions</th><th className="dt-num" title="Papers handed in / students who sit the exam">Handed in</th><th></th></tr></thead>
           <tbody>
-            {!data && !error && <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>}
+            {!data && !error && <tr><td colSpan={7} className="dt-empty">Loading…</td></tr>}
             {data?.exams.map((e) => (
               <tr key={e.id} className={e.phase === 'live' ? 'dt-live' : ''} style={tone(hueOf(e.course_code ?? e.title))}>
                 <td>{e.start_time ? <>{shortDay(e.start_time)} <span className="dt-small">{shortTime(e.start_time)}</span></> : <span className="dt-small">no date</span>}</td>
@@ -114,14 +114,13 @@ function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) =>
                 <td><Link href={`/admin/teachers/${e.teacher_id}`} className="hover:underline" title="Open the teacher">{e.teacher_name}</Link></td>
                 <td className="dt-num">{e.questions}</td>
                 <td className="dt-num">{e.handed_in}<span className="dt-small"> / {e.students}</span>{e.attempts > e.handed_in && <span className="dt-small text-amber-300"> · {e.attempts - e.handed_in} writing</span>}</td>
-                <td className={`dt-num ${e.average == null ? 'dt-none' : e.average >= 50 ? 'dt-ok' : 'dt-bad'}`}>{e.average == null ? '—' : `${e.average}%`}</td>
                 <td className="dt-actions">
                   {e.handed_in > 0 && <button onClick={() => showGrades(e)} className="dt-btn">Grades</button>}
                   <Link href={`/teacher/exams/${e.id}`} className="dt-btn">Open →</Link>
                 </td>
               </tr>
             ))}
-            {data && data.exams.length === 0 && <tr><td colSpan={8} className="dt-empty">No exams match.</td></tr>}
+            {data && data.exams.length === 0 && <tr><td colSpan={7} className="dt-empty">No exams match.</td></tr>}
           </tbody>
         </table>
       </div>

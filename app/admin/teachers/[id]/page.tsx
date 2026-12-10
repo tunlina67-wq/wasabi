@@ -82,7 +82,7 @@ export default function AdminTeacher() {
   if (!u) return <main className="page text-slate-400">Loading…</main>;
 
   const [statusText, statusCls] = STATUS[u.status] ?? [u.status, ''];
-  const totals = (courses ?? []).reduce((t, c) => ({ s: t.s + Number(c.students), a: t.a + Number(c.attempts) }), { s: 0, a: 0 });
+  const totals = (courses ?? []).reduce((t, c) => ({ s: t.s + Number(c.students) }), { s: 0 });
   const initials = u.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 
   return (
@@ -117,7 +117,6 @@ export default function AdminTeacher() {
           <span><b>{courses?.length ?? '…'}</b>courses</span>
           <span><b>{exams ?? '…'}</b>exams</span>
           <span><b>{courses ? totals.s : '…'}</b>students</span>
-          <span><b>{courses ? totals.a : '…'}</b>attempts</span>
         </div>
       </section>
 
@@ -186,9 +185,9 @@ export default function AdminTeacher() {
         <h2 className="mb-2 font-semibold text-slate-100">Courses <span className="text-sm font-normal text-slate-400">{courses ? `${courses.length}` : ''}</span></h2>
         <div className="dt-scroll">
           <table className="dt">
-            <thead><tr><th>Code</th><th>Course</th><th>Running term</th><th className="dt-num">Students</th><th className="dt-num">Exams</th><th className="dt-num">Attempts</th><th>Created</th><th></th></tr></thead>
+            <thead><tr><th>Code</th><th>Course</th><th>Running term</th><th className="dt-num">Students</th><th className="dt-num">Exams</th><th>Created</th><th></th></tr></thead>
             <tbody>
-              {!courses && <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>}
+              {!courses && <tr><td colSpan={7} className="dt-empty">Loading…</td></tr>}
               {courses?.map((c) => (
                 <tr key={c.id} style={tone(hueOf(c.code))}>
                   <td><span className="dt-code">{c.code}</span></td>
@@ -196,12 +195,11 @@ export default function AdminTeacher() {
                   <td>{c.active_batch ? <span className="badge badge-ok">● {c.active_batch}</span> : <span className="dt-small">none</span>}</td>
                   <td className="dt-num">{c.students}</td>
                   <td className="dt-num">{c.exam_count}</td>
-                  <td className="dt-num">{c.attempts}</td>
                   <td>{day(c.created_at)}</td>
                   <td className="dt-actions"><Link href={`/teacher/courses/${c.id}`} className="dt-btn">Open →</Link></td>
                 </tr>
               ))}
-              {courses && courses.length === 0 && <tr><td colSpan={8} className="dt-empty">This teacher has no courses yet.</td></tr>}
+              {courses && courses.length === 0 && <tr><td colSpan={7} className="dt-empty">This teacher has no courses yet.</td></tr>}
             </tbody>
           </table>
         </div>

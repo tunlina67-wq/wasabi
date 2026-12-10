@@ -61,7 +61,7 @@ export default function AdminCoursesPage() {
         <ReportButton<Course> name="wasabi-courses" url={`/api/admin/courses?${filterQuery}`} pick={(d) => d.courses} cols={[
           ['Code', (c) => c.code], ['Name', (c) => c.name], ['Term', (c) => c.semester], ['Teacher', (c) => c.teacher_name], ['Teacher email', (c) => c.teacher_email],
           ['Running term', (c) => c.active_batch], ['Terms', (c) => c.batches], ['Exams', (c) => c.exam_count], ['Students', (c) => c.students],
-          ['Exam attempts', (c) => c.attempts], ['Created', (c) => dateCell(c.created_at)], ['Course ID', (c) => c.id]]} />
+          ['Created', (c) => dateCell(c.created_at)], ['Course ID', (c) => c.id]]} />
       </div>
       {notice && <div role="alert" className={`rounded-lg border p-3 text-sm ${notice.ok ? 'text-green-400' : 'text-red-400'}`}>{notice.text}</div>}
 
@@ -85,9 +85,9 @@ export default function AdminCoursesPage() {
 
       <div className="dt-scroll">
         <table className="dt">
-          <thead><tr><th>Code</th><th>Course</th><th>Teacher</th><th>Running term</th><th className="dt-num">Students</th><th className="dt-num">Exams</th><th className="dt-num">Attempts</th><th></th></tr></thead>
+          <thead><tr><th>Code</th><th>Course</th><th>Teacher</th><th>Running term</th><th className="dt-num">Students</th><th className="dt-num">Exams</th><th></th></tr></thead>
           <tbody>
-            {!data && <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>}
+            {!data && <tr><td colSpan={7} className="dt-empty">Loading…</td></tr>}
             {shown.map((c) => (
               <tr key={c.id} style={tone(hueOf(c.code))}>
                 <td><span className="dt-code">{c.code}</span></td>
@@ -96,14 +96,13 @@ export default function AdminCoursesPage() {
                 <td title={`${c.batches} term${c.batches === 1 ? '' : 's'} in all`}>{c.active_batch ? <span className="badge badge-ok">● {c.active_batch}</span> : <span className="dt-small">none</span>}</td>
                 <td className="dt-num">{c.students}</td>
                 <td className="dt-num">{c.exam_count}</td>
-                <td className="dt-num">{c.attempts}</td>
                 <td className="dt-actions">
                   <Link href={`/teacher/courses/${c.id}`} className="dt-btn">Open →</Link>
                   <button disabled={busy} onClick={() => remove(c)} className="dt-btn dt-btn-del" title={`Delete ${c.code}`} aria-label={`Delete ${c.code}`}>🗑</button>
                 </td>
               </tr>
             ))}
-            {data && shown.length === 0 && <tr><td colSpan={8} className="dt-empty">No courses match.</td></tr>}
+            {data && shown.length === 0 && <tr><td colSpan={7} className="dt-empty">No courses match.</td></tr>}
           </tbody>
         </table>
       </div>

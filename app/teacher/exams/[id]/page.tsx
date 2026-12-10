@@ -572,18 +572,18 @@ export default function ExamEditor() {
         <div className="flex flex-wrap items-center gap-2">
           {finished && (
             <>
-              {exam.mode !== 'light' && <Link href={`/teacher/exams/${id}/live`} className="btn">Live view</Link>}
+              <Link href={`/teacher/exams/${id}/live`} className="btn">Live view</Link>
               <Link href={`/teacher/exams/${id}/results`} className="auth-button w-auto px-5">Results</Link>
             </>
           )}
-          {!finished && exam.questions.length > 0 && (
-            <Link href={`/teacher/exams/${id}/test`} className="btn px-4 py-2" title="Take the exam as a student would, with its rules. Nothing is saved.">▶ Test run</Link>
-          )}
+          {!finished && (exam.questions.length > 0
+            ? <Link href={`/teacher/exams/${id}/test`} className="btn px-4 py-2" title="Take the exam as a student would, with its rules. Nothing is saved.">▶ Test run</Link>
+            : <button disabled className="btn px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50" title="Add a question first, then try the exam as a student would">▶ Test run</button>)}
           {exam.status === 'draft' && <button onClick={() => changeStatus('published')} className="auth-button w-auto px-6">Publish</button>}
           {exam.status === 'published' && !finished && (
             <>
-              {/* the live view (ready room, exam code, who is in) is for proctored exams; a Light test has none of that */}
-              {exam.mode !== 'light' && <Link href={`/teacher/exams/${id}/live`} className="auth-button w-auto px-4">● Live view</Link>}
+              {/* the live view: who is in, who handed in (proctored exams also show the exam code and ready room) */}
+              <Link href={`/teacher/exams/${id}/live`} className="auth-button w-auto px-4">● Live view</Link>
               <Link href={`/teacher/exams/${id}/results`} className="btn">Results</Link>
               <button onClick={() => changeStatus('draft')} className="btn">Unpublish</button>
               {(() => {

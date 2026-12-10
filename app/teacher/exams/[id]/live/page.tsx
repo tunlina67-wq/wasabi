@@ -53,8 +53,6 @@ export default function LiveExam() {
       if (res.status === 401 || res.status === 403) { router.push('/login'); return; }
       const d = await res.json();
       if (!res.ok) { setError(d.error ?? 'Could not load'); return; }
-      // a Light test has no ready room or exam code: nothing to watch live, its Results show who handed in
-      if (d.exam?.mode === 'light') { router.replace(`/teacher/exams/${id}/results`); return; }
       setOffset(new Date(d.now).getTime() - Date.now());
       setData(d);
       setError('');
@@ -148,8 +146,8 @@ export default function LiveExam() {
       )}
       {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
 
-      {/* ---- the exam code: big digits, how long it still works ---- */}
-      <section className={`code-card ${codeLive ? 'code-card-live' : ''}`}>
+      {/* ---- the exam code: big digits, how long it still works (a Light test has no ready room or code) ---- */}
+      {data.exam.mode !== 'light' && <section className={`code-card ${codeLive ? 'code-card-live' : ''}`}>
         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Exam code · for students in the ready room</p>
         {code ? (
           <>
@@ -169,7 +167,7 @@ export default function LiveExam() {
         ) : (
           <p className="my-4 text-slate-300">Appears here at the start time{t ? <> · <b className="text-white">{time(t.start)}</b>{now < at(t.start) ? ` (in ${mmss(at(t.start) - now)})` : ''}</> : ''}</p>
         )}
-      </section>
+      </section>}
 
       <div className="mt-4"><ProctorLinks examId={id} /></div>
 

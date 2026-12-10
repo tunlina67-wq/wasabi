@@ -1,6 +1,6 @@
 // app/api/admin/exams/route.ts   (platform admins only)
 // GET ?q=&phase=all|draft|upcoming|live|ended&page= → every exam on WASABI, newest first, with its course, teacher,
-// times, questions and how many students took it (and the class average of the handed-in papers). Papers of the
+// times, questions, how many students handed in and how many sit it. Papers of the
 // test accounts used for "View as" are not counted (as on the Grades tab).
 // Opening, editing and deleting go through the normal exam page, where a platform admin has full access.
 import { rangeSql } from '@/utils/dateRange';
@@ -8,7 +8,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { requireAdmin } from '@/utils/roles';
-import { paperMaxOf } from '@/utils/grading';
 import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 
 const PAGE = 50;
@@ -70,28 +69,6 @@ export async function GET(req: NextRequest) {
          ${from}
         ORDER BY COALESCE(e.start_time, e.created_at) DESC LIMIT ${all ? 5000 : PAGE} OFFSET ${all ? 0 : (page - 1) * PAGE}`, args);
 
-    // the class average (as a percentage of each student's own paper) of the handed-in papers
-    const ids = rows.map((r: any) => r.id);
-    const avg = new Map<string, number>();
-    if (ids.length) {
-      const marks = ids.map(() => '?').join(',');
-      const [as]: any = await conn.execute(
-        `SELECT a.id, a.exam_id, a.mark_adjust,
-                (SELECT COALESCE(SUM(COALESCE(aa.score, aa.auto_score)), 0) FROM attempt_answers aa WHERE aa.attempt_id = a.id) AS total
-           FROM exam_attempts a WHERE a.exam_id IN (${marks}) AND a.submitted_at IS NOT NULL
-            AND a.student_id NOT IN (SELECT t.id FROM users t WHERE t.sandbox_owner_id IS NOT NULL)`, ids);
-      const max = await paperMaxOf(conn, ids);
-      const sum = new Map<string, { s: number; n: number }>();
-      for (const a of as) {
-        const m = max.get(a.id);
-        if (!m) continue;
-        const pct = Math.max(0, Number(a.total) + Number(a.mark_adjust ?? 0)) / m * 100;
-        const x = sum.get(a.exam_id) ?? { s: 0, n: 0 };
-        x.s += pct; x.n++; sum.set(a.exam_id, x);
-      }
-      for (const [k, x] of sum) avg.set(k, Math.round(x.s / x.n));
-    }
-
     const now = Date.now();
     return NextResponse.json({
       total: Number(total), page, pageSize: PAGE,
@@ -104,7 +81,7 @@ export async function GET(req: NextRequest) {
           ...r, phase: ph, is_practice: !!Number(r.is_practice), questions: Number(r.questions),
           attempts: Number(r.attempts), handed_in: Number(r.handed_in),
           // everyone who sits it (enrolled in its course and section); a student who left after writing still counts
-          students: Math.max(Number(r.students), Number(r.attempts)), average: avg.get(r.id) ?? null,
+          students: Math.max(Number(r.students), Number(r.attempts)),
         };
       }),
     }, { headers: { 'Cache-Control': 'no-store' } });
