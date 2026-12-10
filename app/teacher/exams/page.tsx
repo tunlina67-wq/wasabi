@@ -33,6 +33,15 @@ export default function TeacherExams() {
       // upcoming soonest first; finished newest first
       || (phase(a) === 'finished' ? (b.start_time ?? '').localeCompare(a.start_time ?? '') : (a.start_time ?? '9').localeCompare(b.start_time ?? '9')));
 
+  // drafts and exams not yet finished can be deleted; finished exams stay as a record
+  const canDelete = (ph: ExamPhase, x: (typeof t.spaceExams)[number]) => ph !== 'finished' && !(x.attempts ?? 0);
+  async function remove(x: (typeof t.spaceExams)[number]) {
+    if (!confirm(`Delete “${x.title}”${x.status === 'draft' ? ' (draft)' : ''}? Its questions go too. This cannot be undone.`)) return;
+    const res = await fetch(`/api/teacher/exams/${x.id}`, { method: 'DELETE' });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) { t.setError(''); t.reload(); } else t.setError(d.error ?? 'Could not delete the exam');
+  }
+
   async function practice() {
     const res = await fetch('/api/teacher/practice', { method: 'POST' });
     const d = await res.json().catch(() => ({}));
@@ -72,7 +81,7 @@ export default function TeacherExams() {
       ) : (
         <div className="dt-scroll">
           <table className="dt">
-            <thead><tr><th>When</th><th>Exam</th><th>Course</th><th>Mode</th><th className="dt-num">Minutes</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>When</th><th>Exam</th><th>Course</th><th>Mode</th><th className="dt-num">Minutes</th><th className="dt-num" title="Papers handed in / students who sit the exam">Handed in</th><th>Status</th><th></th></tr></thead>
             <tbody>
               {shown.map((x) => {
                 const ph = phase(x);
@@ -83,9 +92,14 @@ export default function TeacherExams() {
                     <td>{x.course_code ? <span className="dt-code">{x.course_code}</span> : <span className="dt-small">—</span>}{x.section_name && <span className="dt-small"> · {x.section_name}</span>}</td>
                     <td className="dt-small">{MODE_LABEL[x.mode]}</td>
                     <td className="dt-num">{x.duration_minutes}</td>
+                    <td className="dt-num">
+                      {x.handed_in ?? 0}<span className="dt-small"> / {x.students ?? 0}</span>
+                      {(x.attempts ?? 0) > (x.handed_in ?? 0) && <span className="dt-small text-amber-300"> · {(x.attempts ?? 0) - (x.handed_in ?? 0)} writing</span>}
+                    </td>
                     <td><span className={`badge ${PHASE_BADGE[ph].cls}`}>{PHASE_BADGE[ph].text}</span></td>
                     <td className="dt-actions">
                       {(ph === 'finished' || ph === 'ongoing') && <Link href={`/teacher/exams/${x.id}/results`} className="dt-btn">Results</Link>}
+                      {canDelete(ph, x) && <button onClick={() => remove(x)} className="dt-btn text-red-400" title="Delete this exam">Delete</button>}
                       <Link href={`/teacher/exams/${x.id}`} className="dt-btn">Open →</Link>
                     </td>
                   </tr>

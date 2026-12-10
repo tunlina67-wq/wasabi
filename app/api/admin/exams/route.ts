@@ -9,6 +9,7 @@ import { getConnection } from '@/utils/db';
 import { getUserFromRequest } from '@/utils/auth';
 import { requireAdmin } from '@/utils/roles';
 import { paperMaxOf } from '@/utils/grading';
+import { EXAM_AUDIENCE_SQL } from '@/utils/access';
 
 const PAGE = 50;
 // an exam's end: its end time, or its start + length
@@ -63,7 +64,9 @@ export async function GET(req: NextRequest) {
               c.id AS course_id, c.code AS course_code, c.name AS course_name, u.id AS teacher_id, u.name AS teacher_name,
               (SELECT COUNT(*) FROM questions qq WHERE qq.exam_id = e.id) AS questions,
               (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id = e.id AND a.student_id NOT IN (SELECT t.id FROM users t WHERE t.sandbox_owner_id IS NOT NULL)) AS attempts,
-              (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id = e.id AND a.submitted_at IS NOT NULL AND a.student_id NOT IN (SELECT t.id FROM users t WHERE t.sandbox_owner_id IS NOT NULL)) AS handed_in
+              (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id = e.id AND a.submitted_at IS NOT NULL AND a.student_id NOT IN (SELECT t.id FROM users t WHERE t.sandbox_owner_id IS NOT NULL)) AS handed_in,
+              (SELECT COUNT(*) FROM course_students cs WHERE cs.course_id = e.course_id AND ${EXAM_AUDIENCE_SQL}
+                  AND cs.student_id NOT IN (SELECT t.id FROM users t WHERE t.sandbox_owner_id IS NOT NULL)) AS students
          ${from}
         ORDER BY COALESCE(e.start_time, e.created_at) DESC LIMIT ${all ? 5000 : PAGE} OFFSET ${all ? 0 : (page - 1) * PAGE}`, args);
 
@@ -99,7 +102,9 @@ export async function GET(req: NextRequest) {
           : start != null && start > now ? 'upcoming' : 'live';
         return {
           ...r, phase: ph, is_practice: !!Number(r.is_practice), questions: Number(r.questions),
-          attempts: Number(r.attempts), handed_in: Number(r.handed_in), average: avg.get(r.id) ?? null,
+          attempts: Number(r.attempts), handed_in: Number(r.handed_in),
+          // everyone who sits it (enrolled in its course and section); a student who left after writing still counts
+          students: Math.max(Number(r.students), Number(r.attempts)), average: avg.get(r.id) ?? null,
         };
       }),
     }, { headers: { 'Cache-Control': 'no-store' } });

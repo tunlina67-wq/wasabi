@@ -8,7 +8,7 @@ import { teachingAccess, checkPersonalLimit, checkModeAndRules } from '@/utils/p
 import { checkSections, setExamSections } from '@/utils/access';
 
 import { isStaff } from '@/utils/access';
-import { courseAccess, SECTION_TEACHER_COURSES } from '@/utils/access';
+import { courseAccess, SECTION_TEACHER_COURSES, EXAM_AUDIENCE_SQL } from '@/utils/access';
 const bad = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
 
 // Create an exam (draft)
@@ -85,17 +85,24 @@ export async function GET(req: NextRequest) {
 
   const conn = await getConnection();
   try {
-    const [rows] = await conn.execute(
+    const [rows]: any = await conn.execute(
       `SELECT e.id, e.title, e.status, e.mode, e.duration_minutes, e.start_time, e.end_time, e.created_at,
               c.code AS course_code, NULL AS org_id, e.is_practice,
               (SELECT GROUP_CONCAT(s.name ORDER BY s.name SEPARATOR ', ') FROM exam_sections xs JOIN course_sections s ON s.id = xs.section_id WHERE xs.exam_id = e.id) AS section_name,
-              (SELECT b.name FROM course_batches b WHERE b.id = e.batch_id) AS batch_name
+              (SELECT b.name FROM course_batches b WHERE b.id = e.batch_id) AS batch_name,
+              (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id = e.id) AS attempts,
+              (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id = e.id AND a.submitted_at IS NOT NULL) AS handed_in,
+              (SELECT COUNT(*) FROM course_students cs WHERE cs.course_id = e.course_id AND ${EXAM_AUDIENCE_SQL}) AS students
          FROM exams e LEFT JOIN courses c ON c.id = e.course_id
         WHERE e.teacher_id = ? OR e.course_id IN (SELECT oc.id FROM courses oc WHERE oc.teacher_id = ?)
            OR e.course_id IN ${SECTION_TEACHER_COURSES} ORDER BY e.created_at DESC`,
       [user.id, user.id, user.id]
     );
-    return NextResponse.json(rows);
+    // students: everyone who sits it (enrolled in its course and section); a student who left after writing still counts
+    return NextResponse.json(rows.map((r: any) => ({
+      ...r, attempts: Number(r.attempts), handed_in: Number(r.handed_in),
+      students: Math.max(Number(r.students), Number(r.attempts)),
+    })));
   } finally {
     await conn.end();
   }

@@ -10,6 +10,7 @@ export type TExam = {
   id: string; title: string; status: 'draft' | 'published' | 'closed'; duration_minutes: number;
   start_time: string | null; end_time: string | null; created_at: string; mode: ExamMode; course_code: string | null;
   org_id: string | null; is_practice: number; section_name: string | null; batch_name: string | null;
+  attempts?: number; handed_in?: number; students?: number;
 };
 export type TCourse = {
   section_only?: number | boolean; my_sections?: string | null;
