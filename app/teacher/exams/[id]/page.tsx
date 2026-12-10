@@ -8,6 +8,7 @@ import ProctorLinks from '@/components/ProctorLinks';
 import { downloadSecure } from '@/components/SecureImg';
 import { parseQuestions } from '@/utils/parseQuestions';
 import { setLabels } from '@/utils/question';
+import { examPhase } from '@/utils/examPhase';
 import { toLocalInput, followEnd } from '@/utils/localInput';
 import DurationInput, { durationText } from '@/components/DurationInput';
 import { OpenBookFiles } from '@/components/OpenBookFiles';
@@ -27,6 +28,7 @@ type Exam = {
   start_time: string | null; end_time: string | null; questions: Question[];
   sectionIds: string[]; termSections: { id: string; name: string }[];
   questionSections?: { id: string; name: string }[]; // the sections a question can be limited to
+  is_practice?: number | boolean;
 };
 
 
@@ -468,6 +470,8 @@ export default function ExamEditor() {
   }
 
   const editable = exam.status === 'draft';
+  // finished (closed, or its writing time is over): a record, only its data can be seen (teacher and admin alike)
+  const finished = exam.status === 'closed' || (!Number(exam.is_practice) && examPhase(exam, clock) === 'finished');
   const notStarted = !exam.start_time || new Date(exam.start_time) > new Date();
   const canEditDetails = exam.status === 'draft' || (exam.status === 'published' && notStarted);
   const reviewCount = exam.questions.filter((q) => Boolean(q.needs_review)).length;
@@ -566,11 +570,17 @@ export default function ExamEditor() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {exam.status !== 'closed' && exam.questions.length > 0 && (
+          {finished && (
+            <>
+              {exam.mode !== 'light' && <Link href={`/teacher/exams/${id}/live`} className="btn">Live view</Link>}
+              <Link href={`/teacher/exams/${id}/results`} className="auth-button w-auto px-5">Results</Link>
+            </>
+          )}
+          {!finished && exam.questions.length > 0 && (
             <Link href={`/teacher/exams/${id}/test`} className="btn px-4 py-2" title="Take the exam as a student would, with its rules. Nothing is saved.">▶ Test run</Link>
           )}
           {exam.status === 'draft' && <button onClick={() => changeStatus('published')} className="auth-button w-auto px-6">Publish</button>}
-          {exam.status === 'published' && (
+          {exam.status === 'published' && !finished && (
             <>
               {/* the live view (ready room, exam code, who is in) is for proctored exams; a Light test has none of that */}
               {exam.mode !== 'light' && <Link href={`/teacher/exams/${id}/live`} className="auth-button w-auto px-4">● Live view</Link>}
@@ -590,12 +600,6 @@ export default function ExamEditor() {
                   </button>
                 );
               })()}
-            </>
-          )}
-          {exam.status === 'closed' && (
-            <>
-              <button onClick={() => changeStatus('published')} className="btn" title="Make it published again (closed by mistake)">↺ Reopen</button>
-              <Link href={`/teacher/exams/${id}/results`} className="auth-button w-auto px-5">Results</Link>
             </>
           )}
         </div>
@@ -763,8 +767,8 @@ export default function ExamEditor() {
             )}
             {!editable && (
               <p className="mt-4 rounded-lg border p-3 text-sm text-slate-400">
-                {exam.status === 'closed'
-                  ? <>This exam is <b>closed</b>: students can no longer take it and nothing can be changed. Results are still available. Closed by mistake? Use <b>↺ Reopen</b> at the top.</>
+                {finished
+                  ? <>This exam is <b>finished</b>: it is kept as a record, so nothing can be changed, unpublished or deleted. Its results are still available.</>
                   : <>This exam is published: its questions can&apos;t be changed (Unpublish to edit them).</>}
               </p>
             )}
@@ -1241,11 +1245,15 @@ Answer: Bangkok, Krung Thep
           </form>
 
           <div className="space-y-5">
-            <section className="rounded-xl border border-red-500/40 p-5">
-              <h2 className="font-semibold text-red-300">Danger zone</h2>
-              <p className="mt-1 text-sm text-slate-400">Deletes the exam and all its questions. This cannot be undone.</p>
-              <button onClick={deleteExam} className="btn btn-danger mt-3">Delete exam</button>
-            </section>
+            {finished ? (
+              <p className="rounded-xl border p-5 text-sm text-slate-400">This exam is finished and kept as a record, so it can&apos;t be deleted.</p>
+            ) : (
+              <section className="rounded-xl border border-red-500/40 p-5">
+                <h2 className="font-semibold text-red-300">Danger zone</h2>
+                <p className="mt-1 text-sm text-slate-400">Deletes the exam and all its questions. This cannot be undone.</p>
+                <button onClick={deleteExam} className="btn btn-danger mt-3">Delete exam</button>
+              </section>
+            )}
           </div>
         </div>
       )}

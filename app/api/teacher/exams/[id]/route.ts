@@ -14,8 +14,21 @@ import { purgeOpenBookFiles } from '@/utils/examNotes';
 
 import { EXAM_AUDIENCE_SQL, courseAccess, examAccess, isStaff } from '@/utils/access';
 import { audit } from '@/utils/audit';
+import { examPhase } from '@/utils/examPhase';
 const bad = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
 type Ctx = { params: Promise<{ id: string }> };
+
+// finished = closed, or published and its writing time (start + duration, at most the end time) is over.
+// Practice exams are the teacher's own try-outs and are never locked.
+function isFinished(e: { status: string; start_time: unknown; end_time: unknown; duration_minutes: number; is_practice?: unknown }) {
+  if (e.status === 'closed') return true;
+  if (Number(e.is_practice)) return false;
+  return examPhase({
+    status: e.status, duration_minutes: Number(e.duration_minutes),
+    start_time: e.start_time ? new Date(e.start_time as string).toISOString() : null,
+    end_time: e.end_time ? new Date(e.end_time as string).toISOString() : null,
+  }, Date.now()) === 'finished';
+}
 
 // Get one exam with its questions and options
 export async function GET(req: NextRequest, { params }: Ctx) {
@@ -87,6 +100,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
     // A) status change
     if (body.status !== undefined) {
+      // a finished exam (closed, or its writing time is over) is a record: only its data can be seen, for everyone
+      if (isFinished(exam)) return bad('This exam is finished, so it can no longer be changed. Its results stay available.', 409);
       // closed → published: "Reopen", for an exam closed by mistake (answers already handed in are kept)
       const allowed: Record<string, string[]> = { draft: ['published'], published: ['draft', 'closed'], closed: ['published'] };
       if (!allowed[exam.status]?.includes(body.status))
@@ -300,15 +315,10 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
     // an exam students have taken holds grades and evidence: only a platform admin may delete it, and only on purpose
     const [[a]]: any = await conn.execute('SELECT COUNT(*) AS n FROM exam_attempts WHERE exam_id = ?', [id]);
     const force = req.nextUrl.searchParams.get('force') === '1';
-    // a finished exam is a record: a teacher keeps it (only a platform admin may remove it)
-    if (acc.level !== 'platform_admin') {
-      const [[ex]]: any = await conn.execute('SELECT status, start_time, end_time, duration_minutes FROM exams WHERE id = ?', [id]);
-      if (!ex) return bad('Exam not found', 404);
-      const end = ex.end_time ? new Date(ex.end_time).getTime()
-        : ex.start_time ? new Date(ex.start_time).getTime() + Number(ex.duration_minutes) * 60_000 : null;
-      if (ex.status === 'closed' || (ex.status === 'published' && end != null && end < Date.now()))
-        return bad('This exam is finished, so it is kept as a record and cannot be deleted.', 409);
-    }
+    // a finished exam is a record: nobody deletes it (teacher or admin)
+    const [[ex]]: any = await conn.execute('SELECT status, start_time, end_time, duration_minutes, is_practice FROM exams WHERE id = ?', [id]);
+    if (!ex) return bad('Exam not found', 404);
+    if (isFinished(ex)) return bad('This exam is finished, so it is kept as a record and cannot be deleted.', 409);
     if (Number(a.n) > 0 && !(acc.level === 'platform_admin' && force)) {
       return bad(acc.level === 'platform_admin'
         ? `${a.n} student(s) took this exam. Deleting it also deletes their answers, grades and evidence. Confirm to delete anyway.`

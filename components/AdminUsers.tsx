@@ -23,12 +23,16 @@ type User = {
 export type Tab = 'student' | 'teacher' | 'org' | 'admin';
 type UserTab = Exclude<Tab, 'org'>;
 const yes = (v: unknown) => (Number(v) ? 'yes' : 'no');
+// the status shown (and filtered by, in /api/admin/users): a teacher is only Active once approved to teach
+const shownStatus = (u: User): Status =>
+  u.role !== 'teacher' || u.status !== 'active' || u.verification === 'approved' ? u.status
+    : u.verification === 'rejected' ? 'rejected' : 'pending';
 // the report's columns: who they are, and what they have on WASABI
 const REPORT: Record<UserTab, Col<User>[]> = {
   student: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Student ID', (u) => u.student_no], ['Status', (u) => u.status],
     ['Courses joined', (u) => u.joined_courses], ['Exams handed in', (u) => u.exams_taken], ['Email verified', (u) => yes(u.email_verified)],
     ['Joined', (u) => dateCell(u.created_at)]],
-  teacher: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Teacher approval', (u) => u.verification ?? 'not sent'],
+  teacher: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => shownStatus(u)], ['Teacher approval', (u) => u.verification ?? 'not sent'],
     ['Courses', (u) => u.courses], ['Email verified', (u) => yes(u.email_verified)], ['Joined', (u) => dateCell(u.created_at)]],
   admin: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Joined', (u) => dateCell(u.created_at)]],
 };
@@ -116,7 +120,8 @@ function Person({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; on
             <span className="dt-line">
               {u.role === 'teacher' ? <Link href={`/admin/teachers/${u.id}`} className="dt-title hover:underline" title="Open the teacher: account and all courses">{u.name}</Link> : <span className="dt-title">{u.name}</span>}{isMe && <span className="dt-small">(you)</span>}
               <span className="dt-badges">
-                <span className={`badge ${STATUS_BADGE[u.status]}`} title={u.status_reason ? `“${u.status_reason}”` : undefined}>{STATUS_LABEL[u.status]}</span>
+                <span className={`badge ${STATUS_BADGE[shownStatus(u)]}`}
+                  title={u.status_reason ? `“${u.status_reason}”` : shownStatus(u) !== u.status ? 'Can log in, but not yet approved to teach' : undefined}>{STATUS_LABEL[shownStatus(u)]}</span>
                 {u.role === 'admin' && u.status === 'pending' && <span className="badge badge-warn">admin request</span>}
                 {!!Number(u.is_test) && <span className="badge badge-info">test</span>}
               </span>

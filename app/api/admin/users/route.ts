@@ -46,7 +46,18 @@ export async function GET(req: NextRequest) {
       args.push(like, like, like, q);
     }
     if (role && isRole(role)) { where.push('role = ?'); args.push(role); }
-    if (status && STATUSES.includes(status)) { where.push('status = ?'); args.push(status); }
+    if (status && STATUSES.includes(status)) {
+      if (role === 'teacher') {
+        // a teacher is only Active once approved to teach; an open account without approval is still Waiting
+        // (or Rejected when the approval was turned down)
+        const VER = `COALESCE((SELECT v.status FROM teacher_verifications v WHERE v.user_id = users.id), 'none')`;
+        where.push(status === 'active' ? `status = 'active' AND ${VER} = 'approved'`
+          : status === 'pending' ? `(status = 'pending' OR (status = 'active' AND ${VER} IN ('pending', 'none')))`
+          : status === 'rejected' ? `(status = 'rejected' OR (status = 'active' AND ${VER} = 'rejected'))`
+          : 'status = ?');
+        if (status === 'disabled') args.push(status);
+      } else { where.push('status = ?'); args.push(status); }
+    }
     // joined between ?from and ?to (components/DateRange.tsx)
     const when = rangeSql('created_at', sp); where.push(...when.sql); args.push(...when.args);
     // students of a course (and of one section of it): components/ScopeFilter.tsx
