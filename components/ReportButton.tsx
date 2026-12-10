@@ -41,9 +41,11 @@ function filtersOf(url: string): string[] {
   return out;
 }
 
-export default function ReportButton<T>({ url, pick, cols, name, title, label = 'Generate report' }: {
-  url: string;                       // the list API with the current search / filters (all=1 is added here)
-  pick: (data: any) => T[];          // the rows in its answer
+export default function ReportButton<T>({ url, pick, rows: given, filterNote, cols, name, title, label = 'Generate report' }: {
+  url?: string;                      // the list API with the current search / filters (all=1 is added here)
+  pick?: (data: any) => T[];         // the rows in its answer
+  rows?: T[];                        // or: the rows themselves, already filtered on the page (the Reports tab)
+  filterNote?: string;               // with rows: what they were filtered by
   cols: Col<T>[];
   name: string;                      // file name, without the date and .csv
   title?: string;                    // report heading (default: from the name)
@@ -55,6 +57,8 @@ export default function ReportButton<T>({ url, pick, cols, name, title, label = 
   const [made, setMade] = useState<Date | null>(null);
 
   async function generate() {
+    if (given) { setRows(given); setMade(new Date()); return; }
+    if (!url || !pick) return;
     setBusy(true); setErr('');
     try {
       const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'all=1', { cache: 'no-store' });
@@ -88,7 +92,7 @@ export default function ReportButton<T>({ url, pick, cols, name, title, label = 
   }, [rows]);
 
   const heading = title ?? `${titleOf(name)} report`;
-  const filters = filtersOf(url);
+  const filters = given ? (filterNote ? [filterNote] : []) : filtersOf(url ?? '');
 
   return (
     <span className="inline-flex items-center gap-2">

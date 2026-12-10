@@ -4,7 +4,6 @@
 // with full access (the normal course page). Deleting a course students already took needs a second confirmation.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import ReportButton, { dateCell } from '@/components/ReportButton';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
 import { hueOf, tone } from '@/components/ListBits';
@@ -58,10 +57,6 @@ export default function AdminCoursesPage() {
           <h1 className="page-title">Courses</h1>
           <p className="page-sub">Every course on WASABI. Open one to see its terms, sections and exams, and to manage it like its teacher.</p>
         </div>
-        <ReportButton<Course> name="wasabi-courses" url={`/api/admin/courses?${filterQuery}`} pick={(d) => d.courses} cols={[
-          ['Code', (c) => c.code], ['Name', (c) => c.name], ['Term', (c) => c.semester], ['Teacher', (c) => c.teacher_name], ['Teacher email', (c) => c.teacher_email],
-          ['Running term', (c) => c.active_batch], ['Terms', (c) => c.batches], ['Exams', (c) => c.exam_count], ['Students', (c) => c.students],
-          ['Created', (c) => dateCell(c.created_at)], ['Course ID', (c) => c.id]]} />
       </div>
       {notice && <div role="alert" className={`rounded-lg border p-3 text-sm ${notice.ok ? 'text-green-400' : 'text-red-400'}`}>{notice.text}</div>}
 

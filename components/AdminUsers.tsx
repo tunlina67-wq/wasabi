@@ -6,7 +6,6 @@
 // Each person is one clean row; their actions open from ⋯. The page only asks; /api/admin/* decides.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import ReportButton, { dateCell, type Col } from '@/components/ReportButton';
 import { hueOf, tone } from '@/components/ListBits';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
@@ -22,20 +21,10 @@ type User = {
 
 export type Tab = 'student' | 'teacher' | 'org' | 'admin';
 type UserTab = Exclude<Tab, 'org'>;
-const yes = (v: unknown) => (Number(v) ? 'yes' : 'no');
 // the status shown (and filtered by, in /api/admin/users): a teacher is only Active once approved to teach
 const shownStatus = (u: User): Status =>
   u.role !== 'teacher' || u.status !== 'active' || u.verification === 'approved' ? u.status
     : u.verification === 'rejected' ? 'rejected' : 'pending';
-// the report's columns: who they are, and what they have on WASABI
-const REPORT: Record<UserTab, Col<User>[]> = {
-  student: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Student ID', (u) => u.student_no], ['Status', (u) => u.status],
-    ['Courses joined', (u) => u.joined_courses], ['Exams handed in', (u) => u.exams_taken], ['Email verified', (u) => yes(u.email_verified)],
-    ['Joined', (u) => dateCell(u.created_at)]],
-  teacher: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => shownStatus(u)], ['Teacher approval', (u) => u.verification ?? 'not sent'],
-    ['Courses', (u) => u.courses], ['Email verified', (u) => yes(u.email_verified)], ['Joined', (u) => dateCell(u.created_at)]],
-  admin: [['Name', (u) => u.name], ['Email', (u) => u.email], ['Status', (u) => u.status], ['Joined', (u) => dateCell(u.created_at)]],
-};
 const TITLE: Record<UserTab, { title: string; one: string; many: string; sub: string }> = {
   student: { title: 'Students', one: 'student', many: 'students', sub: 'Every student account: who joined when, and what they have done.' },
   teacher: { title: 'Teachers', one: 'teacher', many: 'teachers', sub: 'Every teacher account, with their approval and courses.' },
@@ -301,7 +290,6 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
           <h1 className="page-title">{T.title}</h1>
           <p className="page-sub">{T.sub}</p>
         </div>
-        <ReportButton<User> name={`wasabi-${T.many}`} cols={REPORT[tab]} pick={(d) => d.users} url={`/api/admin/users?${filterQuery}`} />
       </div>
 
       {notice && <div role="alert" className={`rounded-lg border px-3 py-2 text-sm ${notice.ok ? 'border-green-600/50 text-green-300' : 'border-red-500/50 text-red-300'}`}>{notice.ok ? '✓ ' : ''}{notice.text}</div>}
