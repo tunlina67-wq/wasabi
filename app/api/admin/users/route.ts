@@ -38,7 +38,8 @@ export async function GET(req: NextRequest) {
     const page = int(sp.get('page'), 1, 100000, 1);
     const all = sp.get('all') === '1'; // a report: every matching row (up to 10 000), not one page
 
-    const where: string[] = [];
+    // test accounts (🔑 / "View as") are never listed: they live on the Test accounts page only
+    const where: string[] = ['sandbox_owner_id IS NULL'];
     const args: (string | Date)[] = [];
     if (q) {
       const like = `%${likeEscape(q.toLowerCase())}%`;

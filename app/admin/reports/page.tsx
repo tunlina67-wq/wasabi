@@ -163,8 +163,8 @@ export default function AdminReportsPage() {
 
       {tab === 'courses' && (
         <Report<CourseRow> key="courses" rows={courses.rows} error={courses.error} name="wasabi-courses" title="Course report"
-          placeholder="Filter by term or teacher, e.g. “1/2026” or “Sushi”" empty="No courses yet."
-          filterText={(r) => `${r.term} ${r.teacher}`} hue={(r) => r.code} onOpen={(r) => openCourse(r.courseId)}
+          placeholder="Filter by course ID, name, term or teacher, e.g. “CS101”, “Dragon”, “1/2026” or “Sushi”" empty="No courses yet."
+          filterText={(r) => `${r.code} ${r.name} ${r.term} ${r.teacher}`} hue={(r) => r.code} onOpen={(r) => openCourse(r.courseId)}
           cols={[
             ['Course ID', (r) => r.code, (r) => code(r.code)],
             ['Course name', (r) => r.name, (r) => <span className="dt-title">{r.name}</span>],

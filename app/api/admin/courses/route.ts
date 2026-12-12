@@ -21,7 +21,8 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, Number.parseInt(req.nextUrl.searchParams.get('page') ?? '1', 10) || 1);
     const all = req.nextUrl.searchParams.get('all') === '1'; // a report: every matching course (up to 10 000)
     const like = `%${q.replace(/[!%_]/g, (c) => '!' + c)}%`; // '!' is the LIKE escape character
-    const conds: string[] = [];
+    // courses of test accounts (🔑 / "View as") are left out, as on every other admin list
+    const conds: string[] = ['u.sandbox_owner_id IS NULL'];
     const args: (string | Date)[] = [];
     if (q) {
       conds.push(`(LOWER(c.code) LIKE ? ESCAPE '!' OR LOWER(c.name) LIKE ? ESCAPE '!' OR LOWER(u.name) LIKE ? ESCAPE '!'
