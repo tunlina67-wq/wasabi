@@ -277,7 +277,9 @@ export default function ReadyRoom() {
         {codeBox('Exam code from your teacher:')}
       </>
     );
-  } else if (a?.status === 'late_waiting') {
+  } else if (a?.status === 'late_waiting' || a?.status === 'ready') {
+    // asked to enter late, or in the ready room but the exam code no longer works for them (joined too late, or the
+    // code window is over): the teacher lets them in with a personal late code from the live page
     body = (
       <>
         {s.lateAllowed

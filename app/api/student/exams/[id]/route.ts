@@ -146,8 +146,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     // joined before keys existed (no key yet): the first device that looks gets it
     const bindHere = attempt && device === 'free' && (attempt.status === 'ready' || attempt.status === 'late_waiting');
 
+    // the teacher gave this student a personal late code (asked to enter, or joined the ready room too late)
     let lateAllowed = false;
-    if (attempt?.status === 'late_waiting') {
+    if (attempt?.status === 'late_waiting' || attempt?.status === 'ready') {
       const [c]: any = await conn.execute(
         `SELECT 1 FROM entry_codes WHERE exam_id = ? AND student_id = ? AND kind = 'late'
             AND used_at IS NULL AND expires_at > ? LIMIT 1`, [id, user.id, now]);
@@ -196,7 +197,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         startedAt: attempt.started_at,
         banReason: attempt.ban_reason,
         triesLeft: Math.max(0, MAX_CODE_FAILS - Number(attempt.code_fails)),
-        onTime: Boolean(t && attempt.joined_ready_at && new Date(attempt.joined_ready_at) < t.start),
+        // joining is only allowed before the start; a join in the very last second is saved rounded up to the start itself
+        onTime: Boolean(t && attempt.joined_ready_at && new Date(attempt.joined_ready_at) <= t.start),
       },
       idPhotos: attempt ? await idPhotos(conn, attempt.id) : { join: false, entry: false },
       sameBrowser,
@@ -378,7 +380,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
       // 1) the exam code: only for students who joined the waiting room BEFORE the start, within 10 minutes.
       //    (practice: each tester has their own code)
-      const onTime = attempt.joined_ready_at && new Date(attempt.joined_ready_at) < t.start;
+      const onTime = attempt.joined_ready_at && new Date(attempt.joined_ready_at) <= t.start;
       if (attempt.status === 'ready' && onTime && now < t.codeCloses) {
         const ec = await getExamCode(conn, exam, now, exam.is_practice ? user.id : null);
         if (ec && ec.code === code) via = 'exam_code';
