@@ -1,7 +1,7 @@
 'use client';
-// components/ReportButton.tsx — "📄 Generate report": fetches every row that matches the list's search and filters
+// components/ReportButton.tsx — "Generate report": fetches every row that matches the list's search and filters
 // (the list API with all=1, not only the page on screen) and shows it as a report sheet first.
-// From there: 🖨 Print (or Save as PDF in the print dialog), or ⬇ Download CSV (opens in Excel / Sheets).
+// From there: Print (or Save as PDF in the print dialog), or Download CSV (opens in Excel / Sheets).
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -97,7 +97,7 @@ export default function ReportButton<T>({ url, pick, rows: given, filterNote, co
   return (
     <span className="inline-flex items-center gap-2">
       <button type="button" onClick={generate} disabled={busy} className="btn" title="Every row that matches the search and filters, as a report you can print or download">
-        {busy ? 'Generating the report…' : `📄 ${label}`}
+        {busy ? 'Generating the report…' : <><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="inline-block align-[-3px] mr-1.5"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>{label}</>}
       </button>
       {err && <span className="text-xs text-red-400">{err}</span>}
       {rows && made && createPortal(
@@ -105,8 +105,8 @@ export default function ReportButton<T>({ url, pick, rows: given, filterNote, co
           <div className="report-box">
             <div className="report-actions">
               <b className="mr-auto">Report ready · {rows.length} row{rows.length === 1 ? '' : 's'}</b>
-              <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!rows.length}>🖨 Print / Save as PDF</button>
-              <button type="button" className="btn" onClick={download} disabled={!rows.length}>⬇ Download CSV</button>
+              <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!rows.length}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="inline-block align-[-3px] mr-1.5"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6Z" /></svg>Print / Save as PDF</button>
+              <button type="button" className="btn" onClick={download} disabled={!rows.length}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="inline-block align-[-3px] mr-1.5"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>Download CSV</button>
               <button type="button" className="btn" onClick={() => setRows(null)} aria-label="Close">✕</button>
             </div>
             <div className="report-sheet">

@@ -11,7 +11,6 @@
 // Rows come from /api/admin/reports. Clicking a course opens its exams; clicking an exam opens its results.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import ReportButton, { dateCell, type Col } from '@/components/ReportButton';
-import { hueOf, tone } from '@/components/ListBits';
 
 type CourseRow = { courseId: string; code: string; name: string; teacher: string; term: string; running: boolean; exams: number; students: number };
 type ExamRow = {
@@ -28,7 +27,17 @@ type PersonRow = {
 };
 type Role = PersonRow['role'];
 type Tab = 'courses' | 'course' | 'exams' | 'exam' | 'people';
-const TABS: [Tab, string][] = [['courses', '📚 Courses'], ['course', '🗂 Exams of one course'], ['exams', '📝 All exams'], ['exam', '🎓 One exam results'], ['people', '👥 People']];
+// plain line icons (no emoji), drawn in the text colour
+const icon = (d: ReactNode) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
+);
+const TABS: [Tab, string, ReactNode][] = [
+  ['courses', 'Courses', icon(<><path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2.5Z" /><path d="M8 7h8" /></>)],
+  ['course', 'Exams of one course', icon(<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></>)],
+  ['exams', 'All exams', icon(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>)],
+  ['exam', 'One exam results', icon(<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>)],
+  ['people', 'People', icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20" /></>)],
+];
 const STATUS_TEXT: Record<string, string> = { pending: 'Waiting', active: 'Active', rejected: 'Rejected', disabled: 'Disabled' };
 // as on the Teachers list: a teacher is only Active once approved to teach
 const personStatus = (u: PersonRow) => STATUS_TEXT[
@@ -75,10 +84,10 @@ function useRows<T>(url: string | null, pick: (d: any) => T[] = (d) => d.rows) {
 type RCol<T> = [string, (r: T) => unknown, ((r: T) => ReactNode)?, boolean?];
 
 // one report: typing bar, the rows as a table, and "Generate report" for the rows shown
-function Report<T>({ rows, error, cols, filterText, placeholder, name, title, onOpen, hue, picker, empty }: {
+function Report<T>({ rows, error, cols, filterText, placeholder, name, title, onOpen, picker, empty }: {
   rows: T[] | null; error: string; name: string; title: string; placeholder: string; empty: string;
   cols: RCol<T>[];
-  filterText: (r: T) => string; onOpen?: (r: T) => void; hue: (r: T) => string; picker?: ReactNode;
+  filterText: (r: T) => string; onOpen?: (r: T) => void; picker?: ReactNode;
 }) {
   const [q, setQ] = useState('');
   const shown = useMemo(() => (rows ?? []).filter((r) => matches(filterText(r), q)), [rows, q, filterText]);
@@ -97,12 +106,12 @@ function Report<T>({ rows, error, cols, filterText, placeholder, name, title, on
       {rows && <p className="text-sm text-slate-400"><b className="text-slate-100">{shown.length}</b> of {rows.length} row{rows.length === 1 ? '' : 's'}{q.trim() && <> · matching “{q.trim()}”</>}</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
       <div className="dt-scroll">
-        <table className="dt">
+        <table className="dt dt-plain">
           <thead><tr>{cols.map(([h, , , num]) => <th key={h} className={num ? 'dt-num' : ''}>{h}</th>)}{onOpen && <th></th>}</tr></thead>
           <tbody>
             {!rows && !error && <tr><td colSpan={cols.length + 1} className="dt-empty">Loading…</td></tr>}
             {shown.map((r, i) => (
-              <tr key={i} style={tone(hueOf(hue(r)))}>
+              <tr key={i}>
                 {cols.map(([h, f, view, num]) => <td key={h} className={num ? 'dt-num' : ''}>{view ? view(r) : String(f(r) ?? '')}</td>)}
                 {onOpen && <td className="dt-actions"><button type="button" onClick={() => onOpen(r)} className="dt-btn">Open →</button></td>}
               </tr>
@@ -156,15 +165,15 @@ export default function AdminReportsPage() {
       </div>
 
       <div className="course-tabs" role="tablist">
-        {TABS.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)} className="course-tab">{label}</button>
+        {TABS.map(([k, label, ic]) => (
+          <button key={k} role="tab" aria-selected={tab === k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)} className="course-tab">{ic}{label}</button>
         ))}
       </div>
 
       {tab === 'courses' && (
         <Report<CourseRow> key="courses" rows={courses.rows} error={courses.error} name="wasabi-courses" title="Course report"
           placeholder="Filter by course ID, name, term or teacher, e.g. “CS101”, “Dragon”, “1/2026” or “Sushi”" empty="No courses yet."
-          filterText={(r) => `${r.code} ${r.name} ${r.term} ${r.teacher}`} hue={(r) => r.code} onOpen={(r) => openCourse(r.courseId)}
+          filterText={(r) => `${r.code} ${r.name} ${r.term} ${r.teacher}`} onOpen={(r) => openCourse(r.courseId)}
           cols={[
             ['Course ID', (r) => r.code, (r) => code(r.code)],
             ['Course name', (r) => r.name, (r) => <span className="dt-title">{r.name}</span>],
@@ -179,7 +188,7 @@ export default function AdminReportsPage() {
         <Report<ExamRow> key={`course-${courseId}`} rows={courseId ? courseExams.rows : []} error={courseExams.error}
           name={`wasabi-exams-${course?.code ?? 'course'}`} title={course ? `Exams of ${course.code} – ${course.name}` : 'Exams of one course'}
           placeholder="Filter by term or section, e.g. “1/2026 Sec A”" empty={courseId ? 'This course has no exams yet.' : 'Choose a course above.'}
-          filterText={(r) => `${r.term} ${r.section}`} hue={(r) => r.code ?? r.title} onOpen={(r) => openExam(r.examId)}
+          filterText={(r) => `${r.term} ${r.section}`} onOpen={(r) => openExam(r.examId)}
           picker={
             <label className="flex flex-wrap items-center gap-2 text-sm text-slate-400">Course
               <select className="auth-input mt-0 w-auto min-w-72" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
@@ -202,7 +211,7 @@ export default function AdminReportsPage() {
         <Report<ExamRow> key="exams" rows={allExams.rows} error={allExams.error} name="wasabi-exams" title="All exams report"
           placeholder="Filter by course, term, teacher, section or status, e.g. “CS101 Sec A finished”" empty="No exams yet."
           filterText={(r) => `${r.code ?? ''} ${r.courseName ?? ''} ${r.term} ${r.teacher} ${r.section} ${r.status}`}
-          hue={(r) => r.code ?? r.title} onOpen={(r) => openExam(r.examId)}
+          onOpen={(r) => openExam(r.examId)}
           cols={[
             ['Exam title', (r) => r.title, (r) => <span className="dt-title">{r.title}</span>],
             ['Course', (r) => r.code ?? '', (r) => code(r.code)],
@@ -220,7 +229,7 @@ export default function AdminReportsPage() {
           name={`wasabi-results-${exam?.code ?? 'exam'}`}
           title={exam ? `${exam.title}${exam.code ? ` (${exam.code})` : ''} · results` : 'Exam results'}
           placeholder="Filter by section, e.g. “Sec A”" empty={examId ? 'Nobody sits this exam yet.' : 'Choose an exam above.'}
-          filterText={(r) => r.section} hue={(r) => r.section}
+          filterText={(r) => r.section}
           picker={
             <label className="flex flex-wrap items-center gap-2 text-sm text-slate-400">Exam
               <select className="auth-input mt-0 w-auto min-w-72" value={examId} onChange={(e) => setExamId(e.target.value)}>
@@ -245,7 +254,7 @@ export default function AdminReportsPage() {
         <Report<PersonRow> key={`people-${role}`} rows={people.rows} error={people.error}
           name={`wasabi-${role}s`} title={role === 'student' ? 'Students' : role === 'teacher' ? 'Teachers' : 'Platform admins'}
           placeholder={role === 'student' ? 'Filter by name, email, student ID or status' : role === 'teacher' ? 'Filter by name, email, status or approval' : 'Filter by name, email or status'}
-          empty="Nobody here yet." hue={(r) => r.name}
+          empty="Nobody here yet."
           filterText={(r) => `${r.name} ${r.email} ${r.student_no ?? ''} ${personStatus(r)} ${r.role === 'teacher' ? approval(r) : ''}`}
           picker={
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Who">

@@ -1346,6 +1346,11 @@ html[data-theme="notebook"] .join-card-label { font-family: var(--font-marker), 
 .dt-badges .badge { font-size: .66rem; padding: .05rem .4rem; }
 .dt-code { display: inline-block; padding: .15rem .5rem; border-radius: .45rem; font-size: .76rem; font-weight: 800; letter-spacing: .04em;
   color: hsl(var(--h) var(--tone-s) var(--tone-l)); background: hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .16); border: 1px solid hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .4); }
+/* .dt-plain (the Reports tab): no colour per row, neutral course codes and avatars */
+.dt.dt-plain tbody tr:not(.dt-panel) > td:first-child,
+html[data-theme] .dt.dt-plain tbody tr:not(.dt-panel) > td:first-child { box-shadow: none; }
+.dt-plain .dt-code { color: var(--text); background: rgb(var(--tint-rgb) / .06); border-color: var(--line); }
+.dt-plain .person-avatar { color: var(--text); background: rgb(var(--tint-rgb) / .06); border-color: var(--line); }
 .dt-actions { text-align: right; }
 .dt-actions > * + * { margin-left: .3rem; }
 .dt-btn { display: inline-flex; align-items: center; padding: .25rem .6rem; border-radius: .5rem; font-size: .78rem; font-weight: 600; white-space: nowrap;
