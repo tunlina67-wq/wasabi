@@ -76,7 +76,7 @@ export default function JoinRequests({ courseId, onAccepted, always = false }: {
           : 'Check the student ID and name before accepting. Tip: upload a student list and matching students join by themselves.'}
       </p>
       {error && <p className="mb-2 text-sm text-red-400">{error}</p>}
-      {requests.length === 0 && <p className="py-4 text-center text-sm text-slate-400">✓ Nobody is waiting. New requests show up here by themselves (and in your 🔔).</p>}
+      {requests.length === 0 && <p className="py-4 text-center text-sm text-slate-400">✓ Nobody is waiting. New requests show up here by themselves (and in your notifications).</p>}
       {requests.length > 0 && shown.length === 0 && <p className="py-3 text-sm text-slate-400">No request matches.</p>}
       <ul className="divide-y text-sm">
         {shown.map((r) => (

@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import LineIcon from '@/components/Icon';
 import { hueOf, tone } from '@/components/ListBits';
 import JoinCourse, { type CourseStats, type OpenCourse } from '@/components/JoinCourse';
 
@@ -111,7 +112,7 @@ function ExamCard({ e, p, now, i, z, open, onOpen }: { e: Exam; p: Phase; now: n
           <p className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Rules for this exam</p>
           <div className="flex flex-wrap gap-1.5">
             <span className="exam-chip exam-chip-strong">{e.modeLabel}</span>
-            <span className="exam-chip">{e.phoneAllowed ? '📱 Phone or computer' : '💻 Computer only'}</span>
+            <span className="exam-chip inline-flex items-center gap-1.5"><LineIcon name={e.phoneAllowed ? 'phone' : 'computer'} />{e.phoneAllowed ? 'Phone or computer' : 'Computer only'}</span>
             {e.rulesOn.map((x) => <span key={x} className="exam-chip">{x}</span>)}
           </div>
           <p className="mt-3 text-xs text-slate-400">
@@ -188,7 +189,7 @@ function PastRow({ e, p, course = true }: { e: Exam; p: Phase; course?: boolean 
             </>
           ) : (
             <p className="flex items-center gap-3 text-sm text-slate-300">
-              <span className="text-2xl" aria-hidden>{e.myStatus === 'submitted' ? '⏳' : e.myStatus === 'banned' ? '⛔' : '📭'}</span>
+              <LineIcon name={e.myStatus === 'submitted' ? 'hourglass' : e.myStatus === 'banned' ? 'ban' : 'inbox'} size={24} className="text-slate-400" />
               {e.myStatus === 'submitted'
                 ? <span>You handed this in. <b className="text-slate-100">Your teacher has not sent the grade yet</b>: you get a notification when it is out.{e.resultOpen && <> <Link href={`/student/exams/${e.id}/result`} className="text-blue-300 underline">See your result</Link></>}</span>
                 : e.myStatus === 'banned' ? <span>You were removed from this exam. Talk to your teacher if you think this is a mistake.</span>
@@ -408,13 +409,13 @@ export default function StudentDashboard() {
           {/* how joining works, in three steps */}
           <div className="grid gap-3 sm:grid-cols-3">
             {([
-              ['🔗', 'Invite link', 'Your teacher sends a link. Open it and you join, or ask to join.'],
-              ['🔎', 'Find it', 'Search the course code or name, or type your teacher’s ID (like T-7K3Q9M).'],
-              ['✅', 'Approved', 'If you are on your teacher’s list you join at once; otherwise your teacher accepts you.'],
+              ['link', 'Invite link', 'Your teacher sends a link. Open it and you join, or ask to join.'],
+              ['search', 'Find it', 'Search the course code or name, or type your teacher’s ID (like T-7K3Q9M).'],
+              ['checkCircle', 'Approved', 'If you are on your teacher’s list you join at once; otherwise your teacher accepts you.'],
             ] as const).map(([icon, title, text], i) => (
               <div key={title} className="how-tile" style={{ '--i': i } as React.CSSProperties}>
                 <span className="how-tile-step">{i + 1}</span>
-                <span className="text-2xl" aria-hidden>{icon}</span>
+                <LineIcon name={icon} size={24} className="text-blue-300" />
                 <b className="mt-2 block text-slate-100">{title}</b>
                 <span className="mt-0.5 block text-xs text-slate-400">{text}</span>
               </div>
@@ -436,7 +437,7 @@ export default function StudentDashboard() {
           {nothingYet && !hideWelcome && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-blue-500/30 px-4 py-3 text-sm" style={{ background: 'rgb(37 99 235 / 0.08)' }}>
               <span className="min-w-0 flex-1 text-slate-300">
-                👋 <b className="text-slate-100">New here?</b> Join your courses: open your teacher&apos;s invite link, or use
+                <b className="text-slate-100">New here?</b> Join your courses: open your teacher&apos;s invite link, or use
                 <button onClick={() => pickView('join')} className="mx-1 text-blue-300 underline">Join &amp; find</button>(course code or Teacher ID). Your exams then appear here.
               </span>
               <button onClick={dismissWelcome} className="text-slate-400 hover:text-slate-200" aria-label="Hide this tip" title="Hide">✕</button>

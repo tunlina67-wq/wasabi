@@ -6,6 +6,7 @@
 // One tab per place the teacher teaches (their own courses, each school); parts are never mixed.
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import LineIcon from '@/components/Icon';
 import { MODE_LABEL } from '@/utils/examRules';
 import { examPhase, PHASE_BADGE } from '@/utils/examPhase';
 import { SpaceTabs, useTeacherSpace, whenText } from '@/components/TeacherSpace';
@@ -73,7 +74,7 @@ export default function TeacherDashboard() {
           </span>
           <span className="mt-1 block text-sm text-slate-300/80">Open, search, add, edit or delete your courses</span>
           <span className="mt-4 flex flex-wrap gap-1.5">
-            <span className="hero-chip">👥 {students} student{students === 1 ? '' : 's'}</span>
+            <span className="hero-chip inline-flex items-center gap-1.5"><LineIcon name="users" size={13} />{students} student{students === 1 ? '' : 's'}</span>
             <span className="hero-chip">● {running} running term{running === 1 ? '' : 's'}</span>
             {waiting > 0 && <span className="hero-chip hero-chip-warn">{waiting} waiting to join</span>}
           </span>

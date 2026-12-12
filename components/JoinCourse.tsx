@@ -6,6 +6,7 @@
 //                                  (an invite link from the teacher is the easiest way)
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import Icon from '@/components/Icon';
 import JoinableCourses, { type JoinableCourse } from '@/components/JoinableCourses';
 
 type Course = {
@@ -61,7 +62,7 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
       if (!done.length) return;
       const c = done[0];
       setAnswered(c.state === 'member' || c.state === 'accepted' ? `✓ You were accepted into ${c.code}.`
-        : c.state === 'rejected' ? `Your request for ${c.code} was not accepted: see My requests and your 🔔 notifications. You can search and ask again.`
+        : c.state === 'rejected' ? `Your request for ${c.code} was not accepted: see My requests and your notifications. You can search and ask again.`
         : 'Your request was cancelled. You can search and ask again.');
       resetSearch();
       joinedRef.current?.();
@@ -179,7 +180,7 @@ export default function JoinCourse({ view, refreshKey = 0, onJoined, space, find
                 {st && (
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs text-slate-400" style={{ borderColor: 'var(--line)' }}>
                     {st.next
-                      ? <span className="min-w-0 truncate">⏭ Next: <b className="text-slate-200">{st.next.title}</b> · {st.next.when}</span>
+                      ? <span className="min-w-0 truncate"><Icon name="next" size={12} className="mr-1" />Next: <b className="text-slate-200">{st.next.title}</b> · {st.next.when}</span>
                       : <span>No exam coming up</span>}
                     <span className="ml-auto shrink-0">{st.done} done{onOpen && <span className="ml-2 text-blue-300">Open →</span>}</span>
                   </div>
