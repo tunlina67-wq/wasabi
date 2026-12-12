@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { CourseReport } from '@/components/TeacherReports';
 import JoinRequests from '@/components/JoinRequests';
 import { downloadCsv, toCsv } from '@/utils/csvExport';
 import { siteUrl } from '@/utils/siteUrl';
@@ -165,6 +166,7 @@ export default function CoursePage() {
               <span className="badge badge-warn">{course.access === 'platform_admin' ? 'Platform admin view' : course.access === 'section_teacher'
                 ? `You teach section ${course.sections.filter((x) => x.teacher_id === course.meId).map((x) => x.name).join(', ') || '—'}` : 'School admin view'} · course teacher: {course.teacherName}</span>
             )}
+            <CourseReport courseId={courseId} code={course.code} name={course.name} />
             <button onClick={() => go('settings', 'edit')} className="btn">✏️ Edit course</button>
             {/* the one Add exam button: opens the Exams tab with the new-exam form (again after a Cancel) */}
             {course.canTeach && <button onClick={() => { setAddTick((n) => n + 1); go('exams', 'add'); }} className="auth-button w-auto px-4">+ Add exam</button>}

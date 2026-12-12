@@ -11,6 +11,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { ExamReport } from '@/components/TeacherReports';
 import { downloadCsv, toCsv } from '@/utils/csvExport';
 import { downloadSecure } from '@/components/SecureImg';
 import { needsDecision } from '@/utils/gradeRelease';
@@ -211,6 +212,7 @@ ${plural(writing, 'student')} still writing will have their papers handed in wit
           <h1 className="page-title">{title || 'Results'}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ExamReport examId={id} title={title} />
           <button onClick={downloadGrades} disabled={!rows.length} className="btn">⬇ Grades (CSV)</button>
           <button disabled={zipping || !rows.length} className="btn" title="Every student's result, answers, violations and photos, in one zip file"
             onClick={async () => {
