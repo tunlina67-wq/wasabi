@@ -1,18 +1,19 @@
 'use client';
-// components/NotificationBell.tsx — the 🔔 in the top bar. Tap it: the exams ahead with a live countdown (students),
+// components/NotificationBell.tsx — the bell in the top bar. Tap it: the exams ahead with a live countdown (students),
 // then every notification (All / Exams / Courses). New ones arrive by themselves (and by email).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Icon, { type IconName } from '@/components/Icon';
 import Link from 'next/link';
 
 type Note = { id: number; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string };
 type Ahead = { id: string; title: string; code: string; school: string | null; startTime: string; endTime: string | null; durationMinutes: number; light: boolean };
 
-const ICON: Record<string, string> = {
-  exam_published: '📝', exam_reminder_day: '⏰', exam_reminder_soon: '⏳', grade_sent: '🎓', grade_published: '🎓',
-  course_accepted: '✅', course_rejected: '✖️', course_moved: '↪️', course_removed: '🚪', section_changed: '🔀', course_assigned: '📚', auto_joined: '🤝', school_invite: '🏫', school_invite_yes: '✅', school_invite_no: '✖️', auto_section: '🔀', list_mismatch: '⚠️', join_request: '🙋', exam_started: '▶️', exam_ended: '🏁',
-  school_accepted: '🏫', school_rejected: '✖️', school_removed: '🚪',
+const ICON: Record<string, IconName> = {
+  exam_published: 'doc', exam_reminder_day: 'clock', exam_reminder_soon: 'hourglass', grade_sent: 'cap', grade_published: 'cap',
+  course_accepted: 'checkCircle', course_rejected: 'xCircle', course_moved: 'move', course_removed: 'leave', section_changed: 'shuffle', course_assigned: 'book', auto_joined: 'users', school_invite: 'building', school_invite_yes: 'checkCircle', school_invite_no: 'xCircle', auto_section: 'shuffle', list_mismatch: 'warning', join_request: 'userPlus', exam_started: 'play', exam_ended: 'flag',
+  school_accepted: 'building', school_rejected: 'xCircle', school_removed: 'leave',
 };
-const iconOf = (t: string) => (t.startsWith('exam_time_') ? '📅' : ICON[t] ?? '🔔');
+const iconOf = (t: string): IconName => (t.startsWith('exam_time_') ? 'calendar' : ICON[t] ?? 'bell');
 const isExamNote = (t: string) => t.startsWith('exam_') || t.startsWith('grade_');
 
 function countdown(ms: number) {
@@ -82,7 +83,7 @@ export default function NotificationBell({ role = 'student' }: { role?: string }
   const list = groups[tab];
   // teachers get their own tab for students who joined by themselves (matched the list, school students)
   const tabs: ['all' | 'auto' | 'exams' | 'courses', string, Note[]][] = role === 'teacher'
-    ? [['all', 'All', groups.all], ['auto', '🤝 Auto-join', groups.auto], ['exams', 'Exams', groups.exams], ['courses', 'Courses', groups.courses]]
+    ? [['all', 'All', groups.all], ['auto', 'Auto-join', groups.auto], ['exams', 'Exams', groups.exams], ['courses', 'Courses', groups.courses]]
     : [['all', 'All', groups.all], ['exams', 'Exams', groups.exams], ['courses', 'Courses', groups.courses]];
 
   return (
@@ -90,7 +91,7 @@ export default function NotificationBell({ role = 'student' }: { role?: string }
       <button type="button" onClick={() => { setOpen(!open); setNow(Date.now()); if (!open) load(); }} aria-expanded={open}
         aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} title="Notifications"
         className="relative grid h-9 w-9 place-items-center rounded-lg text-lg hover:bg-white/5">
-        <span aria-hidden>🔔</span>
+        <Icon name="bell" size={19} />
         {unread > 0 && (
           <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">
             {unread > 99 ? '99+' : unread}
@@ -154,7 +155,7 @@ export default function NotificationBell({ role = 'student' }: { role?: string }
                 {list.map((n) => {
                   const inner = (
                     <div className="flex gap-2.5">
-                      <span className="text-base" aria-hidden>{iconOf(n.type)}</span>
+                      <Icon name={iconOf(n.type)} size={16} className="mt-0.5 text-slate-400" />
                       <span className="min-w-0 flex-1">
                         <span className={`block ${n.read_at ? 'text-slate-300' : 'font-semibold text-slate-100'}`}>{n.title}</span>
                         {n.body && <span className="block text-xs text-slate-400">{n.body}</span>}
