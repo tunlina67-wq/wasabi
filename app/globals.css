@@ -1114,7 +1114,7 @@ html[data-theme="notebook"] .crayon, html[data-theme="notebook"] :is(.code-pill,
 .ov-waiting-on { border-color: rgb(245 158 11 / .6); background: linear-gradient(120deg, rgb(245 158 11 / .12), var(--surface) 60%); }
 .ov-waiting-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; flex-shrink: 0; border-radius: 999px; font-size: 1.2rem; font-weight: 700;
   background: rgb(16 185 129 / .15); color: var(--ink-green-3); }
-.ov-waiting-on .ov-waiting-icon { background: rgb(245 158 11 / .18); }
+.ov-waiting-on .ov-waiting-icon { background: rgb(245 158 11 / .18); color: rgb(245 158 11); }
 .ov-tiles { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); }
 .ov-tile { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: .15rem; text-align: left; border: 1px solid var(--line); border-radius: 1rem;
   padding: 1.1rem 1.2rem 1.2rem; background: linear-gradient(160deg, hsl(var(--h) var(--tone-s) var(--tone-fill-l) / var(--tone-bg)), transparent 58%), var(--surface);
@@ -1122,6 +1122,8 @@ html[data-theme="notebook"] .crayon, html[data-theme="notebook"] :is(.code-pill,
 .ov-tile::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, hsl(var(--h) var(--tone-s) var(--tone-fill-l)), hsl(var(--h) var(--tone-s) var(--tone-fill-l) / 0)); }
 .ov-tile:hover { transform: translateY(-3px); border-color: hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .7); box-shadow: 0 12px 28px -12px hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .55); }
 .ov-tile-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .85rem; font-size: 1.35rem; margin-bottom: .6rem; background: hsl(var(--h) var(--tone-s) var(--tone-fill-l) / .2); }
+.ov-tile-icon svg { width: 1.35rem; height: 1.35rem; color: hsl(var(--h) var(--tone-s) var(--tone-l)); }
+.ov-waiting-icon svg { width: 1.25rem; height: 1.25rem; }
 .ov-tile-n { line-height: 1.05; font-size: 2.4rem !important; }
 .ov-tile-label { font-weight: 700; color: var(--text); }
 .ov-tile-text { font-size: .8rem; color: var(--muted); display: inline-flex; align-items: center; gap: .35rem; }
