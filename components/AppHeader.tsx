@@ -1,10 +1,11 @@
 'use client';
 // components/AppHeader.tsx
 // The top bar on every logged-in page (not on the exam-taking screen): brand, the links for this role, who is logged in, log out.
-// Platform admins also get "View as" (teacher / school admin / student, using their own test accounts in WASABI Company);
+// Everything about the person (profile, password, log out, and for admins: Test accounts, View as) sits in
+// one dropdown under their avatar on the right. Platform admins' "View as" uses their own test accounts in WASABI Company;
 // while a tab is in a test view, a banner shows it with "Back to admin".
 import ThemePicker from '@/components/ThemePicker';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { resetTabId } from '@/utils/tabSession';
@@ -17,13 +18,11 @@ const NAV: Record<string, { href: string; label: string; match: RegExp }[]> = {
   ],
   admin: [
     { href: '/admin', label: 'Overview', match: /^\/admin$/ },
-    { href: '/admin/students', label: 'Students', match: /^\/admin\/(students|users)/ },
-    { href: '/admin/teachers', label: 'Teachers', match: /^\/admin\/teachers/ },
+    { href: '/admin/students', label: 'Users', match: /^\/admin\/(students|users|teachers|admins)/ },
     { href: '/admin/approvals', label: 'Approvals', match: /^\/admin\/approvals/ },
     { href: '/admin/courses', label: 'Courses', match: /^\/admin\/courses|^\/teacher\/(courses|grades)/ },
     { href: '/admin/exams', label: 'Exams', match: /^\/admin\/exams|^\/teacher\/(exams|attempts)/ },
     { href: '/admin/reports', label: 'Reports', match: /^\/admin\/reports/ },
-    { href: '/admin/admins', label: 'Admins', match: /^\/admin\/admins/ },
   ],
 };
 
@@ -38,7 +37,20 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
 
-  const links = [...(NAV[role] ?? []), ...(master ? [{ href: '/admin/test-accounts', label: '🔑 Test accounts', match: /^\/admin\/test-accounts/ }] : [])];
+  const links = NAV[role] ?? [];
+  const initial = (name.trim()[0] ?? '?').toUpperCase();
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // the profile menu closes on a click outside it, on Escape, and when the page changes
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) { setMenu(false); setOpen(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setOpen(false); } };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [menu]);
+  useEffect(() => { setMenu(false); setOpen(false); }, [path]);
   const home = links[0]?.href ?? '/';
   const currentView = role === 'student' ? 'student' : path.startsWith('/teacher/school') ? 'school_admin' : 'teacher';
 
@@ -94,55 +106,80 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
               );
             })}
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {(role === 'student' || role === 'teacher') && <NotificationBell role={role} />}
-            {role === 'admin' && !viewAs && (
-              <div className="relative">
-                <button onClick={() => setOpen(!open)} aria-expanded={open} className="btn">👁 View as ▾</button>
-                {open && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-xl border p-1.5 shadow-2xl" style={{ background: 'var(--surface)' }} role="menu">
-                    <p className="px-3 pb-1 pt-2 text-xs text-slate-400">Try every part of WASABI with your own test accounts. Only this tab switches.</p>
-                    {VIEWS.map((v) => (
-                      <button key={v.view} role="menuitem" disabled={busy} onClick={() => switchTo(v.view)}
-                        className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">
-                        <span className="block text-sm font-semibold text-slate-100">{v.label}</span>
-                        <span className="block text-xs text-slate-400">{v.hint}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="relative hidden md:block">
-              <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} disabled={!!viewAs}
-                className="rounded-lg px-2 py-1 text-right text-xs leading-tight hover:bg-white/5 disabled:cursor-default disabled:opacity-100">
-                <span className="block font-medium text-slate-200">{name}{!viewAs && ' ▾'}</span>
-                <span className="block capitalize text-slate-500">{role === 'admin' ? 'platform admin' : role}</span>
+            <ThemePicker />
+            <div ref={menuRef} className="relative">
+              <button type="button" onClick={() => { setMenu(!menu); setOpen(false); }} aria-expanded={menu} aria-haspopup="menu"
+                className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/5">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold text-white" style={{ background: 'linear-gradient(135deg,#3b82f6,#0ea5e9)' }}>
+                  {initial}
+                </span>
+                <span className="hidden max-w-[10rem] truncate text-sm font-medium text-slate-200 sm:inline">{name}</span>
+                <span className={`text-xs text-slate-400 transition ${menu ? 'rotate-180' : ''}`}>▾</span>
               </button>
-              {menu && !viewAs && (
-                <div className="absolute right-0 mt-2 w-64 rounded-xl border p-1.5 shadow-2xl" style={{ background: 'var(--surface)' }} role="menu">
-                  <Link href="/profile" role="menuitem" onClick={() => setMenu(false)} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">
-                    <span className="block text-sm font-semibold text-slate-100">👤 My profile</span>
-                    <span className="block text-xs text-slate-400">Name{role === 'student' ? ', student ID' : ''}</span>
-                  </Link>
-                  <Link href="/profile?tab=password" role="menuitem" onClick={() => setMenu(false)} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5">
-                    <span className="block text-sm font-semibold text-slate-100">🔒 Change password</span>
-                  </Link>
+              {menu && (
+                <div className="absolute right-0 mt-2 w-72 overflow-hidden rounded-xl border shadow-2xl" style={{ background: 'var(--surface)' }} role="menu">
+                  <div className="border-b px-4 py-3">
+                    <p className="truncate text-sm font-semibold text-slate-100">{name}</p>
+                    <span className="mt-1 inline-block rounded-md px-2 py-0.5 text-xs font-medium capitalize text-slate-300" style={{ background: 'var(--surface-3)' }}>
+                      {role === 'admin' ? 'Platform admin' : role}
+                    </span>
+                  </div>
+                  <div className="p-1.5">
+                    <MenuLink href="/profile" onClick={() => setMenu(false)} icon="👤" label="My profile" />
+                    {!viewAs && <MenuLink href="/profile?tab=password" onClick={() => setMenu(false)} icon="🔒" label="Change password" />}
+                  </div>
+                  {role === 'admin' && !viewAs && (
+                    <div className="border-t p-1.5">
+                      {master && <MenuLink href="/admin/test-accounts" onClick={() => setMenu(false)} icon="🔑" label="Test accounts" active={path.startsWith('/admin/test-accounts')} />}
+                      <button type="button" role="menuitem" onClick={() => setOpen(!open)} aria-expanded={open}
+                        className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/5">
+                        <span className="w-5 text-center">👁</span>
+                        <span className="flex-1">View as</span>
+                        <span className={`text-xs text-slate-400 transition ${open ? 'rotate-180' : ''}`}>▾</span>
+                      </button>
+                      {open && (
+                        <div className="mb-1 ml-8 border-l pl-2">
+                          <p className="px-2 pb-1 pt-1 text-xs text-slate-400">Your own test accounts. Only this tab switches.</p>
+                          {VIEWS.map((v) => (
+                            <button key={v.view} type="button" role="menuitem" disabled={busy} onClick={() => switchTo(v.view)}
+                              className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-white/5">
+                              <span className="block text-sm font-semibold text-slate-100">{v.label}</span>
+                              <span className="block text-xs text-slate-400">{v.hint}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="border-t p-1.5">
+                    {/* in a test account "Log out" takes you back to your admin account (as a real user's Log out looks) */}
+                    <button type="button" role="menuitem" disabled={busy} onClick={viewAs ? backToAdmin : logout}
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/5">
+                      <span className="w-5 text-center">↪</span>
+                      <span>Log out</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
-            <ThemePicker />
-            <Link href="/profile" aria-current={path.startsWith('/profile') ? 'page' : undefined} aria-label="My profile" title="My profile"
-              className={`btn px-2.5 ${path.startsWith('/profile') ? 'border-blue-500/60' : ''}`}>
-              👤
-            </Link>
-            {/* in a test account "Log out" takes you back to your admin account (as a real user's Log out looks) */}
-            <button disabled={busy} onClick={viewAs ? backToAdmin : logout} className="btn" title={viewAs ? 'Back to your admin account' : undefined}>Log out</button>
           </div>
         </div>
       </header>
       {viewAs && <TestKey busy={busy} current={currentView} onSwitch={switchTo} onBack={backToAdmin} admin={viewAs.adminName} />}
     </div>
+  );
+}
+
+function MenuLink({ href, onClick, icon, label, active = false }: { href: string; onClick: () => void; icon: string; label: string; active?: boolean }) {
+  return (
+    <Link href={href} role="menuitem" onClick={onClick} aria-current={active ? 'page' : undefined}
+      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/5 ${active ? 'text-white' : 'text-slate-200'}`}
+      style={active ? { background: 'var(--surface-3)' } : undefined}>
+      <span className="w-5 text-center">{icon}</span>
+      <span>{label}</span>
+    </Link>
   );
 }
 

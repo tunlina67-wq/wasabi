@@ -77,7 +77,7 @@ export default function AdminHome() {
         ))}
       </section>
 
-      <p className="text-sm text-slate-400">Want to see WASABI the way users do? Use <b>👁 View as</b> in the top bar.</p>
+      <p className="text-sm text-slate-400">Want to see WASABI the way users do? Open your profile menu (top right) and choose <b>👁 View as</b>.</p>
     </main>
   );
 }

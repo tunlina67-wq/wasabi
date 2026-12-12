@@ -88,11 +88,23 @@ export async function getExamCode(conn: any, exam: { id: string } & Timed, now =
   if (!t || now < t.start) return null;
   const find = async () => {
     const [r]: any = await conn.execute(
-      `SELECT code, expires_at FROM entry_codes WHERE exam_id = ? AND kind = 'exam' AND student_id <=> ? ORDER BY id LIMIT 1`,
+      `SELECT id, code, expires_at FROM entry_codes WHERE exam_id = ? AND kind = 'exam' AND student_id <=> ? ORDER BY id LIMIT 1`,
       [exam.id, studentId]);
     return r[0] ?? null;
   };
   let row = await find();
+  // a code whose window ended before this start was made for an earlier start time (the exam was moved since):
+  // throw it away and make a fresh one
+  if (row && new Date(row.expires_at).getTime() <= t.start.getTime()) {
+    await conn.execute(`DELETE FROM entry_codes WHERE exam_id = ? AND kind = 'exam' AND student_id <=> ?`, [exam.id, studentId]);
+    row = null;
+  }
+  // the window always follows the exam as it is now (start + rules.codeMinutes, never past the end), so the
+  // teacher's countdown matches what the server accepts even if the code minutes were changed after it was made
+  if (row && new Date(row.expires_at).getTime() !== t.codeCloses.getTime()) {
+    await conn.execute('UPDATE entry_codes SET expires_at = ? WHERE id = ?', [t.codeCloses, row.id]);
+    row.expires_at = t.codeCloses;
+  }
   if (!row) {
     await conn.execute(
       `INSERT INTO entry_codes (exam_id, student_id, kind, code, expires_at) VALUES (?, ?, 'exam', ?, ?)`,

@@ -1,6 +1,6 @@
 'use client';
 // components/AdminUsers.tsx   (platform admins)
-// One kind of account per page: /admin/students, /admin/teachers, /admin/admins (fixedTab).
+// "User management": one kind of account per tab, each its own page: /admin/students, /admin/teachers, /admin/admins (fixedTab).
 // Search, filter by status and by when they joined (From – to), download exactly that list, add a user,
 // approve / reject requests, change roles, disable or delete accounts, edit details, set a password, read the audit log.
 // Each person is one clean row; their actions open from ⋯. The page only asks; /api/admin/* decides.
@@ -28,8 +28,14 @@ const shownStatus = (u: User): Status =>
 const TITLE: Record<UserTab, { title: string; one: string; many: string; sub: string }> = {
   student: { title: 'Students', one: 'student', many: 'students', sub: 'Every student account: who joined when, and what they have done.' },
   teacher: { title: 'Teachers', one: 'teacher', many: 'teachers', sub: 'Every teacher account, with their approval and courses.' },
-  admin: { title: 'Platform admins', one: 'admin', many: 'admins', sub: 'Accounts that run WASABI, and admin requests waiting for approval.' },
+  admin: { title: 'Admins', one: 'admin', many: 'admins', sub: 'Accounts that run WASABI, and admin requests waiting for approval.' },
 };
+
+const USER_TABS: { tab: UserTab; href: string }[] = [
+  { tab: 'student', href: '/admin/students' },
+  { tab: 'teacher', href: '/admin/teachers' },
+  { tab: 'admin', href: '/admin/admins' },
+];
 
 type Entry = {
   id: number; actor_name: string | null; actor_email: string | null; actor_role: string; action: string;
@@ -285,12 +291,20 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <main className="page space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">{T.title}</h1>
-          <p className="page-sub">{T.sub}</p>
-        </div>
+      <div>
+        <h1 className="page-title">User management</h1>
+        <p className="page-sub">{T.sub}</p>
       </div>
+
+      {/* one tab per kind of account; each keeps its own address (/admin/students, /admin/teachers, /admin/admins) */}
+      <nav className="flex gap-1 border-b" aria-label="Kind of account">
+        {USER_TABS.map((t) => (
+          <Link key={t.tab} href={t.href} aria-current={t.tab === tab ? 'page' : undefined}
+            className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-semibold ${t.tab === tab ? 'border-blue-500 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>
+            {TITLE[t.tab].title}
+          </Link>
+        ))}
+      </nav>
 
       {notice && <div role="alert" className={`rounded-lg border px-3 py-2 text-sm ${notice.ok ? 'border-green-600/50 text-green-300' : 'border-red-500/50 text-red-300'}`}>{notice.ok ? '✓ ' : ''}{notice.text}</div>}
 
