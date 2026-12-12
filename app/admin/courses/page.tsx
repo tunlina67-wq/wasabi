@@ -79,7 +79,7 @@ export default function AdminCoursesPage() {
       {data && <p className="text-sm text-slate-400"><b className="text-slate-100">{data.total}</b> course{data.total === 1 ? '' : 's'} {state === 'running' ? ' with a term running' : state === 'stopped' ? ' with no term running' : ''}{scopeText && <> · {scopeText}</>} · created <b className="text-slate-200">{rangeText(range)}</b>{applied && <> · matching “{applied}”</>}</p>}
 
       <div className="dt-scroll">
-        <table className="dt">
+        <table className="dt dt-plain">
           <thead><tr><th>Code</th><th>Course</th><th>Teacher</th><th>Running term</th><th className="dt-num">Students</th><th className="dt-num">Exams</th><th></th></tr></thead>
           <tbody>
             {!data && <tr><td colSpan={7} className="dt-empty">Loading…</td></tr>}

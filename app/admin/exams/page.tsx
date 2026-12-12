@@ -90,7 +90,7 @@ function ExamsTab({ showGrades, startPhase = 'all' }: { showGrades: (e: Exam) =>
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="dt-scroll">
-        <table className="dt">
+        <table className="dt dt-plain">
           <thead><tr><th>When</th><th>Exam</th><th>Course</th><th>Teacher</th><th className="dt-num">Questions</th><th className="dt-num" title="Papers handed in / students who sit the exam">Handed in</th><th></th></tr></thead>
           <tbody>
             {!data && !error && <tr><td colSpan={7} className="dt-empty">Loading…</td></tr>}
@@ -168,7 +168,7 @@ function GradesTab({ examId, clearExam }: { examId: string | null; clearExam: ()
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="dt-scroll">
-        <table className="dt">
+        <table className="dt dt-plain">
           <thead><tr><th>Student</th><th>Exam</th><th>Course</th><th>Handed in</th><th className="dt-num">Mark</th><th className="dt-num">Score</th><th>Notes</th><th></th></tr></thead>
           <tbody>
             {!data && !error && <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>}
