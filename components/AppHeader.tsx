@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { resetTabId } from '@/utils/tabSession';
 import NotificationBell from '@/components/NotificationBell';
+import Icon, { type IconName } from '@/components/Icon';
 
 const NAV: Record<string, { href: string; label: string; match: RegExp }[]> = {
   student: [{ href: '/student/dashboard', label: 'My exams', match: /^\/student/ }],
@@ -127,15 +128,15 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
                     </span>
                   </div>
                   <div className="p-1.5">
-                    <MenuLink href="/profile" onClick={() => setMenu(false)} icon="👤" label="My profile" />
-                    {!viewAs && <MenuLink href="/profile?tab=password" onClick={() => setMenu(false)} icon="🔒" label="Change password" />}
+                    <MenuLink href="/profile" onClick={() => setMenu(false)} icon="user" label="My profile" />
+                    {!viewAs && <MenuLink href="/profile?tab=password" onClick={() => setMenu(false)} icon="lock" label="Change password" />}
                   </div>
                   {role === 'admin' && !viewAs && (
                     <div className="border-t p-1.5">
-                      {master && <MenuLink href="/admin/test-accounts" onClick={() => setMenu(false)} icon="🔑" label="Test accounts" active={path.startsWith('/admin/test-accounts')} />}
+                      {master && <MenuLink href="/admin/test-accounts" onClick={() => setMenu(false)} icon="key" label="Test accounts" active={path.startsWith('/admin/test-accounts')} />}
                       <button type="button" role="menuitem" onClick={() => setOpen(!open)} aria-expanded={open}
                         className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/5">
-                        <span className="w-5 text-center">👁</span>
+                        <span className="grid w-5 place-items-center text-slate-400"><Icon name="eye" size={16} /></span>
                         <span className="flex-1">View as</span>
                         <span className={`text-xs text-slate-400 transition ${open ? 'rotate-180' : ''}`}>▾</span>
                       </button>
@@ -157,7 +158,7 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
                     {/* in a test account "Log out" takes you back to your admin account (as a real user's Log out looks) */}
                     <button type="button" role="menuitem" disabled={busy} onClick={viewAs ? backToAdmin : logout}
                       className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/5">
-                      <span className="w-5 text-center">↪</span>
+                      <span className="grid w-5 place-items-center text-slate-400"><Icon name="logout" size={16} /></span>
                       <span>Log out</span>
                     </button>
                   </div>
@@ -172,12 +173,12 @@ export default function AppHeader({ role, name, viewAs, master = false }: { role
   );
 }
 
-function MenuLink({ href, onClick, icon, label, active = false }: { href: string; onClick: () => void; icon: string; label: string; active?: boolean }) {
+function MenuLink({ href, onClick, icon, label, active = false }: { href: string; onClick: () => void; icon: IconName; label: string; active?: boolean }) {
   return (
     <Link href={href} role="menuitem" onClick={onClick} aria-current={active ? 'page' : undefined}
       className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/5 ${active ? 'text-white' : 'text-slate-200'}`}
       style={active ? { background: 'var(--surface-3)' } : undefined}>
-      <span className="w-5 text-center">{icon}</span>
+      <span className="grid w-5 place-items-center text-slate-400"><Icon name={icon} size={16} /></span>
       <span>{label}</span>
     </Link>
   );
@@ -206,7 +207,7 @@ function TestKey({ busy, current, onSwitch, onBack, admin }: {
       )}
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} title="Test account: back to admin"
         className="grid h-9 w-9 place-items-center rounded-full border text-base opacity-40 shadow-lg transition hover:opacity-100"
-        style={{ background: 'var(--surface-2)' }}>🔑</button>
+        style={{ background: 'var(--surface-2)' }}><Icon name="key" size={16} /></button>
     </div>
   );
 }
