@@ -6,6 +6,7 @@
 // Real accounts only (test accounts used for "View as" are left out).
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import Icon from '@/components/Icon';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
@@ -206,36 +207,16 @@ function AdminExams() {
   const go = (t: 'exams' | 'grades', exam?: string, live?: boolean) =>
     router.replace(t === 'grades' ? `/admin/exams?tab=grades${exam ? `&examId=${encodeURIComponent(exam)}` : ''}` : `/admin/exams${live ? '?phase=live' : ''}`, { scroll: false });
 
-  // the two "right now" numbers (moved here from the admin overview)
-  const [now, setNow] = useState<{ live_exams: number; attempts_week: number } | null>(null);
-  useEffect(() => {
-    fetch('/api/admin/overview', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setNow(d)).catch(() => {});
-  }, []);
-
   return (
     <main className="page space-y-5">
       <div>
         <h1 className="page-title">Exams &amp; grades</h1>
         <p className="page-sub">Every exam on WASABI and every handed-in paper. Open one to manage it like its teacher.</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button type="button" onClick={() => go('exams', undefined, true)} className="ov-tile ov-tile-row" style={{ '--h': 158 } as React.CSSProperties}>
-          <span className="ov-tile-icon" aria-hidden>{now?.live_exams ? <i className="ov-live-dot" /> : '⏸'}</span>
-          <span className="ov-tile-n stat-value">{now ? now.live_exams : '–'}</span>
-          <span className="ov-tile-label">Exams running now</span>
-          <span className="ov-tile-go" aria-hidden>→</span>
-        </button>
-        <button type="button" onClick={() => go('grades')} className="ov-tile ov-tile-row" style={{ '--h': 217 } as React.CSSProperties}>
-          <span className="ov-tile-icon" aria-hidden>📈</span>
-          <span className="ov-tile-n stat-value">{now ? now.attempts_week : '–'}</span>
-          <span className="ov-tile-label">Exam attempts this week</span>
-          <span className="ov-tile-go" aria-hidden>→</span>
-        </button>
-      </div>
       <div className="seg-tabs seg-tabs-2" role="tablist" style={{ '--at': tab === 'exams' ? 0 : 1 } as React.CSSProperties}>
         <span className="seg-tabs-pill" aria-hidden />
-        <button role="tab" aria-selected={tab === 'exams'} onClick={() => go('exams')} className="seg-tab">📝 Exams</button>
-        <button role="tab" aria-selected={tab === 'grades'} onClick={() => go('grades')} className="seg-tab">🎓 Grades</button>
+        <button role="tab" aria-selected={tab === 'exams'} onClick={() => go('exams')} className="seg-tab"><Icon name="doc" size={15} className="mr-1.5" />Exams</button>
+        <button role="tab" aria-selected={tab === 'grades'} onClick={() => go('grades')} className="seg-tab"><Icon name="cap" size={15} className="mr-1.5" />Grades</button>
       </div>
       {tab === 'exams' ? <ExamsTab key={startPhase} startPhase={startPhase} showGrades={(e) => go('grades', e.id)} /> : <GradesTab examId={examId} clearExam={() => go('grades')} />}
     </main>
