@@ -42,6 +42,10 @@ const PATHS: Record<string, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
   list: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 12h6M9 16h6" /></>,
   check: <path d="m5 12 5 5L20 7" />,
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+  burst: <path d="m12 2 2.2 6.1L20 5l-2.6 5.8L23 13l-6 1.6 1.5 6.4-5-4.2L9 22l-.6-6.5L2 15l5.2-3.9L3 6l6.3 1.8Z" />,
+  notebook: <><rect x="5" y="3" width="15" height="18" rx="2" /><path d="M9 3v18M3 7h4M3 12h4M3 17h4M12 8h5M12 12h5" /></>,
 };
 export type IconName = keyof typeof PATHS;
 

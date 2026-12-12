@@ -1,10 +1,10 @@
 // utils/theme.ts — the look of WASABI, chosen per browser (localStorage). Dark is the original and the default.
 // The exam screens are always "light", for every student (a calm, plain page while writing an exam).
 export const THEMES = [
-  { id: 'dark', label: 'Dark', icon: '🌙', hint: 'The original' },
-  { id: 'light', label: 'Light', icon: '☀️', hint: 'Plain and bright' },
-  { id: 'manga', label: 'Manga', icon: '💥', hint: 'Black ink, comic panels' },
-  { id: 'notebook', label: 'Notebook', icon: '📓', hint: 'Ruled paper, handwriting' },
+  { id: 'dark', label: 'Dark', icon: 'moon', hint: 'The original' },
+  { id: 'light', label: 'Light', icon: 'sun', hint: 'Plain and bright' },
+  { id: 'manga', label: 'Manga', icon: 'burst', hint: 'Black ink, comic panels' },
+  { id: 'notebook', label: 'Notebook', icon: 'notebook', hint: 'Ruled paper, handwriting' },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]['id'];
 export const THEME_KEY = 'wasabi.theme';
