@@ -3,6 +3,7 @@
 // The admin lists (students, teachers, courses, exams, grades) filter by it, and their Download report uses the same range.
 // The days are the admin's own (local) days; the server gets exact instants (?from=…&to=…, utils/dateRange.ts).
 import { useState } from 'react';
+import Icon from '@/components/Icon';
 
 export type Range = { from: string; to: string }; // 'YYYY-MM-DD' or '' (open)
 export const ALL_TIME: Range = { from: '', to: '' };
@@ -47,7 +48,7 @@ export default function DateRange({ value, onChange, label = 'Joined' }: { value
         {PRESETS.map(([k, t]) => (
           <button key={k} type="button" aria-pressed={!custom && which === k} onClick={() => { setCustom(false); onChange(preset(k)); }} className="chip-filter">{t}</button>
         ))}
-        <button type="button" aria-pressed={custom || (!which && !!(value.from || value.to))} onClick={() => setCustom(true)} className="chip-filter">📅 From – to</button>
+        <button type="button" aria-pressed={custom || (!which && !!(value.from || value.to))} onClick={() => setCustom(true)} className="chip-filter"><Icon name="calendar" size={14} className="mr-1.5" />From – to</button>
       </div>
       {(custom || (!which && !!(value.from || value.to))) && (
         <div className="flex flex-wrap items-center gap-2 text-sm">

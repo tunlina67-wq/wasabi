@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Icon from '@/components/Icon';
 import { hueOf, tone } from '@/components/ListBits';
 
 type User = {
@@ -126,13 +127,13 @@ export default function AdminTeacher() {
       <section className="acct-actions">
         <h2 className="font-semibold text-slate-100">Account</h2>
         <span className="dt-panel-acts mt-2" role="group" aria-label="Change this account">
-          <button aria-pressed={mode === 'edit'} onClick={() => setMode(mode === 'edit' ? null : 'edit')}>✏️ Name &amp; email</button>
-          <button aria-pressed={mode === 'password'} onClick={() => setMode(mode === 'password' ? null : 'password')}>🔑 New password</button>
-          {u.status === 'active' && <button aria-pressed={mode === 'role'} onClick={() => setMode(mode === 'role' ? null : 'role')}>🔁 Change role</button>}
-          {u.status === 'active' && <button aria-pressed={mode === 'disable'} onClick={() => setMode(mode === 'disable' ? null : 'disable')}>⏸ Disable</button>}
+          <button aria-pressed={mode === 'edit'} onClick={() => setMode(mode === 'edit' ? null : 'edit')}><Icon name="pencil" size={14} className="mr-1.5" />Name &amp; email</button>
+          <button aria-pressed={mode === 'password'} onClick={() => setMode(mode === 'password' ? null : 'password')}><Icon name="key" size={14} className="mr-1.5" />New password</button>
+          {u.status === 'active' && <button aria-pressed={mode === 'role'} onClick={() => setMode(mode === 'role' ? null : 'role')}><Icon name="swap" size={14} className="mr-1.5" />Change role</button>}
+          {u.status === 'active' && <button aria-pressed={mode === 'disable'} onClick={() => setMode(mode === 'disable' ? null : 'disable')}><Icon name="pause" size={14} className="mr-1.5" />Disable</button>}
           {u.status === 'disabled' && <button disabled={busy} onClick={() => act({ action: 'enable' })}>▶ Switch on</button>}
           {u.status === 'pending' && <button disabled={busy} onClick={() => act({ action: 'approve' })}>✓ Approve</button>}
-          <button aria-pressed={mode === 'delete'} onClick={() => setMode(mode === 'delete' ? null : 'delete')} className="text-red-400">🗑 Delete account</button>
+          <button aria-pressed={mode === 'delete'} onClick={() => setMode(mode === 'delete' ? null : 'delete')} className="text-red-400"><Icon name="trash" size={14} className="mr-1.5" />Delete account</button>
         </span>
 
         {mode === 'edit' && (

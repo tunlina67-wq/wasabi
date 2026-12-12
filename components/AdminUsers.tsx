@@ -6,6 +6,7 @@
 // Each person is one clean row; their actions open from ⋯. The page only asks; /api/admin/* decides.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import Icon from '@/components/Icon';
 import { hueOf, tone } from '@/components/ListBits';
 import DateRange, { ALL_TIME, rangeQuery, rangeText, type Range } from '@/components/DateRange';
 import ScopeFilter, { NO_SCOPE, scopeQuery, useScopeText, type Scope } from '@/components/ScopeFilter';
@@ -149,12 +150,12 @@ function Person({ u, me, busy, onAct }: { u: User; me: string; busy: boolean; on
         <tr className="dt-panel">
           <td colSpan={cols}>
             <span className="dt-panel-acts" role="menu">
-              <button role="menuitem" aria-pressed={mode === 'edit'} onClick={() => open('edit')}>✏️ Edit details</button>
-              <button role="menuitem" aria-pressed={mode === 'password'} onClick={() => open('password')}>🔑 New password</button>
-              {u.status === 'active' && <button role="menuitem" aria-pressed={mode === 'role'} onClick={() => open('role')}>🔁 Change role</button>}
-              {u.status === 'pending' && <button role="menuitem" aria-pressed={mode === 'reject'} onClick={() => open('reject')}>✋ Reject</button>}
-              {u.status === 'active' && <button role="menuitem" aria-pressed={mode === 'disable'} onClick={() => open('disable')}>⏸ Disable</button>}
-              <button role="menuitem" aria-pressed={mode === 'delete'} onClick={() => open('delete')} className="text-red-400">🗑 Delete</button>
+              <button role="menuitem" aria-pressed={mode === 'edit'} onClick={() => open('edit')}><Icon name="pencil" size={14} className="mr-1.5" />Edit details</button>
+              <button role="menuitem" aria-pressed={mode === 'password'} onClick={() => open('password')}><Icon name="key" size={14} className="mr-1.5" />New password</button>
+              {u.status === 'active' && <button role="menuitem" aria-pressed={mode === 'role'} onClick={() => open('role')}><Icon name="swap" size={14} className="mr-1.5" />Change role</button>}
+              {u.status === 'pending' && <button role="menuitem" aria-pressed={mode === 'reject'} onClick={() => open('reject')}><Icon name="stop" size={14} className="mr-1.5" />Reject</button>}
+              {u.status === 'active' && <button role="menuitem" aria-pressed={mode === 'disable'} onClick={() => open('disable')}><Icon name="pause" size={14} className="mr-1.5" />Disable</button>}
+              <button role="menuitem" aria-pressed={mode === 'delete'} onClick={() => open('delete')} className="text-red-400"><Icon name="trash" size={14} className="mr-1.5" />Delete</button>
             </span>
 
       {mode === 'edit' && (
@@ -344,7 +345,7 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
       )}
 
       {data && data.users.length === 0 ? (
-        <div className="empty-state"><span className="empty-state-icon" aria-hidden>🔍</span><p className="font-semibold text-slate-200">Nobody matches</p><p className="mt-1 text-sm text-slate-400">Try another date range or status.</p></div>
+        <div className="empty-state"><span className="empty-state-icon" aria-hidden><Icon name="search" /></span><p className="font-semibold text-slate-200">Nobody matches</p><p className="mt-1 text-sm text-slate-400">Try another date range or status.</p></div>
       ) : (
         <div className="dt-scroll">
           <table className="dt">
@@ -368,7 +369,7 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
       )}
 
       <details className="ev-fold ev-fold-card">
-        <summary>➕ Add {T.one === 'admin' ? 'an' : 'a'} {T.one}</summary>
+        <summary><Icon name="plus" size={14} className="mr-1.5" />Add {T.one === 'admin' ? 'an' : 'a'} {T.one}</summary>
         <form onSubmit={addUser} className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto_auto] sm:items-end">
           <label className="text-xs text-slate-400">Name<input required value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} className="auth-input" /></label>
           <label className="text-xs text-slate-400">Email<input required type="email" value={add.email} onChange={(e) => setAdd({ ...add, email: e.target.value })} className="auth-input" /></label>
@@ -380,7 +381,7 @@ export default function AdminUsers({ fixedTab = 'student' }: { fixedTab?: Tab })
       </details>
 
       <details className="ev-fold ev-fold-card" onToggle={(e) => setAuditOpen((e.target as HTMLDetailsElement).open)}>
-        <summary>📜 Audit log <span className="text-xs font-normal text-slate-400">latest 30</span></summary>
+        <summary><Icon name="list" size={14} className="mr-1.5" />Audit log <span className="text-xs font-normal text-slate-400">latest 30</span></summary>
         <div className="mt-3 overflow-x-auto">
           {!audit ? <p className="text-sm text-slate-400">Loading…</p> : audit.entries.length === 0 ? <p className="text-sm text-slate-400">Nothing logged yet.</p> : (
             <ul className="divide-y text-sm">
