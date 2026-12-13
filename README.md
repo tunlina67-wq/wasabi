@@ -8,7 +8,7 @@ Built with Next.js 16 (App Router), React 19, Tailwind CSS 4, TiDB (MySQL-compat
 
 ## Run it on your computer
 
-**You need:** [Node.js 20+](https://nodejs.org) and a database: a free [TiDB Cloud](https://tidbcloud.com) cluster
+[Node.js 20+](https://nodejs.org) and a database: a free [TiDB Cloud](https://tidbcloud.com) cluster
 (any MySQL 8-compatible database works too).
 
 1. **Install**
