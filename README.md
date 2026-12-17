@@ -80,3 +80,14 @@ db/migrations/  database changes, in order (000 = the starting tables)
 scripts/        migrate.js (runs the migrations), seed.js (demo accounts)
 public/mediapipe/  in-browser detection models
 ```
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `npm run migrate -- --all` fails with "table already exists" | The database is not empty. On an existing database, run only the new migration file (see [Later database changes](#later-database-changes)). |
+| No sign-up or login code arrives by email | Without `SMTP_HOST`, codes are printed in the terminal running `npm run dev`. Check there, or set the SMTP settings in `.env.local`. |
+| `npm start` refuses to run | A production build needs email settings (`SMTP_HOST` and the rest) in `.env.local`. |
+| Everyone was logged out | The server restarted. Keep one long-lived `npm start` process and don't redeploy during an exam. |
+| Camera, face or phone checks don't start | Browsers only allow the camera on `https://` or `localhost`. Allow camera access when the browser asks, and check that `public/mediapipe/` contains the model files. |
+| Cookies or login don't work in production | Production needs HTTPS (secure cookies) and `APP_URL` set to the site's address. |
+| Exam reminders never go out on a serverless host | Set `REMINDER_TIMER=off` and call `/api/cron/exam-reminders` with `CRON_SECRET` from a scheduler. |
